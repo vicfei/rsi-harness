@@ -1,15 +1,14 @@
-# DeepSeek Bot
+# RSI Harness
 
-[![CI](https://github.com/vicfei/deepseek-bot/actions/workflows/ci.yml/badge.svg)](https://github.com/vicfei/deepseek-bot/actions/workflows/ci.yml)
+[![CI](https://github.com/vicfei/rsi-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/vicfei/rsi-harness/actions/workflows/ci.yml)
 
-<p align="center"><img src="assets/banner.svg" alt="DeepSeek Bot——自进化个人智能体,天然可审计" width="880"></p>
+<p align="center"><img src="assets/banner.svg" alt="RSI Harness——拴着皮带的递归自我改进" width="880"></p>
 
-**跑在你聊天渠道里的个人智能体,为连续数月无人值守而设计——
-每个动作都落进防篡改账本,可审计、可回滚。**
+**一个会改进自己、且能自证的运行时——每一分增益都经影子验证、入证据链、可回滚。**
 
-DeepSeek Bot 在微信(和本地 WebChat 控制台)应答,把经验沉淀为可复用技能,
-并把**每一次**修改——无论作用于你的数据还是它自身——记为哈希链账本条目。
-自主,不以失控为代价:
+RSI Harness 常驻你的聊天渠道(微信 + 本地 WebChat 控制台),数月无人值守连跑:
+把经验沉淀为带版本的技能,经影子验证与分级授权晋升,自调模型路由,
+并把每一次修改——无论作用于你的数据还是它自身——写进防篡改账本:
 
 ![演示:改动历史账本里一个字节,运行时拒绝启动](assets/demo-tamper.gif)
 
@@ -19,10 +18,17 @@ DeepSeek Bot 在微信(和本地 WebChat 控制台)应答,把经验沉淀为可�
 
 ## 有什么不一样
 
-大多数智能体框架为演示效果优化。DeepSeek Bot 为之后的十一个月优化:当智能体修改了
-自身状态、插件在凌晨三点崩溃、工具行为异常、或者你只是想要回昨天的系统时,
-会发生什么?架构从内核层开始就围绕这些问题构建:
+大多数智能体框架为演示效果优化。RSI Harness 为之后的十一个月优化:
+一个自我改进的智能体,必须在证据与控制之下改进,而不是凭感觉——
+还要扛得住它自己的修改、凌晨三点崩溃的插件、以及你随时想找回昨天的系统。
+架构从内核层开始就围绕这些问题构建:
 
+- **递归自我改进是产品本体,不是路线图上的一页。** 经验沉淀为带版本、
+  内容寻址的技能资产;晋升全局作用域须过影子验证(候选 vs 在位者,
+  真实目标对打)与 R 级授权;每周 GEPA 循环把失败聚类成晋升提案;
+  模型路由按任务簇自调。生产实证:一个晋升技能在真实流量上省
+  **−69%** tokens;一次完整 GEPA 周期把配额失败修复经 R1 闸晋升;
+  三次影子胜利把一个任务簇降档到预算模型,节省仪表盘可查。
 - **时间可组合性——一切修改皆可逆。** 任何状态变更都登记逆操作;系统可按
   LIFO 回滚到任意历史点,包括「回滚一次回滚」。效应有三种可审计形态
   (登记 / 执行 / 括号),全部入账。
@@ -31,9 +37,8 @@ DeepSeek Bot 在微信(和本地 WebChat 控制台)应答,把经验沉淀为可�
 - **汇流性是被测试验证的不变量。** 任意插件启停序列的静止态,等价于按依赖序
   一次性组合最终集合的状态——这不是愿景,而是经性质化测试、反例缩小锤炼过的
   内核性质。
-- **拴着皮带的 RSI——分级授权下的递归自我改进。** 经验沉淀为带版本树的技能
-  资产(Git 式内容寻址);晋升到全局作用域须过影子验证与 R 级授权。
-  探索在分支,合并在闸门。(元改进层在 M4 落地。)
+- **拴着皮带的 RSI。** 探索在 COW 分支,合并在闸门;权限沿派生链
+  只自动降不自动升——自我改进无法自我授权。
 - **是账本,不是日志。** 追加式哈希链账本:Merkle 封存分段、快照、可随时从
   日志重建的 SQLite 投影。崩溃恢复经 1000 轮模糊测试取证——断写、中途崩溃、
   篡改,要么恢复要么响亮拒绝。
@@ -83,7 +88,7 @@ DeepSeek Bot 在微信(和本地 WebChat 控制台)应答,把经验沉淀为可�
 **[dsh-super-agent](https://github.com/vicfei/dsh-super-agent)** —— 给 CLI
 编码智能体(Claude Code、Codex……)的准入控制、观察模式与工单。同一作者、
 同一"信任优先"哲学,不同的战场:它守的是编码智能体的入口闸门,
-本项目守的是个人智能体数月的运行时。
+本项目守的是自我改进运行时数月无人值守的可信。
 
 ## 交易
 
@@ -99,14 +104,14 @@ DeepSeek Bot 在微信(和本地 WebChat 控制台)应答,把经验沉淀为可�
 [**DeepSeek Harness**(`dsh`)](https://github.com/deepseek-ai/deepseek-harness)
 率先落地于生产。
 
-`DeepSeek Bot` 是该哲学的**独立 Python 路线后裔**,专注自进化个人智能体:
+`RSI Harness` 是该哲学的**独立 Python 路线后裔**,专注递归自我改进:
 与 dsh(TS)零共享代码、非 fork、与 DeepSeek 及 `deepseek-ai` 组织无隶属。
-dsh 是通用 agent 框架,DeepSeek Bot 则把同一套可组合性纪律押注在一个场景上——
-一个能连续运行数月、带密码学遗忘的记忆、会排程、能晋升自身技能、
-把安全规则锚进防篡改账本的个人智能体。
+dsh 是通用 agent 框架,RSI Harness 则把同一套可组合性纪律押注在一个场景上——
+一个在真实流量上连续数月自我改进的个人运行时:带密码学遗忘的记忆、
+会排程、能晋升自身技能、把安全规则锚进防篡改账本。
 
 一等公民模型适配器是 DeepSeek(本项目就是伴着 deepseek 推理模型的
-工程纪律长大的),名字也认这笔账:**一颗按 dsh 路数长成的 DeepSeek bot**。
+工程纪律长大的),名字直陈这笔赌注:**递归自我改进,拴着皮带。**
 
 ## 状态
 
@@ -117,7 +122,7 @@ dsh 是通用 agent 框架,DeepSeek Bot 则把同一套可组合性纪律押注�
 | **M2——能连** ✅ | 微信渠道(文本/typing/媒体)、信任级降权、worker 隔离、热插拔 | 真实微信流量(含图片识别与语音);信任矩阵逐格测试;worker 崩溃穿透测试;bind→unbind→rebind 不重启 |
 | **M3——能分身** ✅ | 子智能体派生器(授权代数:预算严格递减、工具子集、信任棘轮)、COW 会话分支、写捕获覆盖层 | 真实 deepseek 父任务派生两个并行子智能体(账本内轨迹交错);代数性质 PBT 钉死;百会话写捕获 SLO 达标 |
 | **M4——能进化** ✅ | 晋升管道 + 影子验证 + R 闸、Curator、GEPA 周循环、重放保真度、模型自动路由、工作流编译 | main 上两个真实晋升技能(真实影子对打,其一省 69% tokens);一次完整真实 GEPA 循环(配额失败→归因→影子平局→R1 晋升);真实路由降档(3 影子胜→簇降档到预算模型,节省仪表盘在查);50 个真实稳定任务→deepseek 编译 9 节点 DAG→真实执行且 F.4 失败降级生效 |
-| **M5——敢放手** 🔄 | 宪法层(账本锚定,漂移⇒优雅停机)、30 天 soak、安全自审 | 宪法已锚定(sha `6b6291d…`)且每日复验;soak 时钟 2026-10-15 起表→11-14 到期,**P0=0**;自审报告见 `docs/research/` |
+| **M5——敢放手** ✅ | 宪法层(账本锚定,漂移⇒优雅停机)、30 天 soak、安全自审 | 宪法已锚定(sha `3b2efd0f…`)且每日复验;soak 30/30 天 **P0=0**(时钟仍续走:55+ 天无人值守);自审报告见 `docs/research/` |
 | **记忆系统(§6.5)** ✅ | 情景+语义两层、信任写闸、投毒体检、DEK per-item/KEK per-subject 密码学遗忘、跨会话召回注入 | 真实流量:真实任务收尾提炼出加密记忆;下一任务召回命中(账本 `memory.use`);owner CLI 可解密;账本与 CAS 抽查零明文 |
 | **定时任务(附录 C)** ✅ | 自然语言建 cron(一次 LLM 编译)、调度运行时、信任快照重校验(降级自动暂停)、misfire 语义、任务级 rCeiling 工具帽 | 真实流量:「每天早上七点给我科技新闻摘要」一次编译为 `0 7 * * *`;每分钟任务按点到点真实触发并留轨迹;账本写权归 daemon(CLI 走回环 WS) |
 
@@ -129,8 +134,8 @@ dsh 是通用 agent 框架,DeepSeek Bot 则把同一套可组合性纪律押注�
 需要 Python 3.12+。
 
 ```bash
-git clone https://github.com/vicfei/deepseek-bot.git
-cd deepseek-bot
+git clone https://github.com/vicfei/rsi-harness.git
+cd rsi-harness
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 
 .venv/bin/pytest -q                    # 全量测试(单元 + PBT + 模糊 + 渠道)
@@ -141,8 +146,8 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 或从 PyPI 安装:
 
 ```bash
-pip install deepseek-bot          # 正式发布版
-# 或直装 git 版: pip install git+https://github.com/vicfei/deepseek-bot.git
+pip install rsi-harness           # 0.3.0+(0.3 之前的版本以早期包名发布)
+# 或直装 git 版: pip install git+https://github.com/vicfei/rsi-harness.git
 ```
 
 运行 daemon(回环网关 + 微信渠道)另需凭据文件
@@ -150,8 +155,8 @@ pip install deepseek-bot          # 正式发布版
 `src/deepseek_bot/llm.py`。(存量 `~/.naga` 目录自动沿用,无需迁移。)
 
 ```bash
-deepseek-bot daemon start      # http://127.0.0.1:18789 —— WebChat 控制台
-deepseek-bot doctor            # 自检
+rsi-harness daemon start       # http://127.0.0.1:18789 —— WebChat 控制台
+rsi-harness doctor             # 自检(`deepseek-bot` 命令别名仍可用)
 ```
 
 ## 试用
@@ -170,7 +175,7 @@ bot 身份**,会话、记忆、信任按用户隔离;生产上已验证两位用
 **owner** 信任,WebChat 控制台按设计仅回环可达——向陌生人开放实例前,
 请先读 `docs/design/` 的信任模型。
 
-![演示:生产 daemon 上的 deepseek-bot doctor——账本链校验通过、宪法锚点匹配](assets/demo-doctor.gif)
+![演示:生产 daemon 上的 doctor——账本链校验通过、宪法锚点匹配](assets/demo-doctor.gif)
 
 *(每一行都是生产 daemon 的真实输出——自 2026-10-15 起无人值守连续运行。)*
 
@@ -196,6 +201,8 @@ docs/research/     # 研究笔记与 RFC 素材
 tests/             # 单元、性质化、崩溃模糊、渠道与集成套件
 ```
 
+Python 模块名保持 `deepseek_bot` 不变——存量 home、既有导入与
+`deepseek-bot` 命令别名永不破坏。运行时身份在账本里,不在导入路径上。
 ## 参与贡献
 
 issue 与 PR 使用**英文**(公开工件的工作语言;讨论中中英均可)。

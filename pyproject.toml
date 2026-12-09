@@ -3,14 +3,14 @@ requires = ["setuptools>=77"]  # PEP 639 SPDX license 表达式
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "deepseek-bot"
-version = "0.2.0"
-description = "DeepSeek Bot: self-evolving AI agent runtime — RSI under tiered authority, reversible ledger, capability security, crash-contained plugins"
+name = "rsi-harness"
+version = "0.3.0"
+description = "RSI Harness: a recursive self-improvement agent runtime — every gain shadow-verified, evidence-chained, reversible; ledger, constitution, capability security, crash-contained plugins"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"  # type 语句(递归类型别名)依赖 3.12;本机与 CI 均为 3.12
-keywords = ["ai-agent", "personal-agent", "self-evolving", "ledger", "wechat", "deepseek"]
+keywords = ["rsi", "recursive-self-improvement", "self-improving", "agent-harness", "ai-agent", "self-evolving", "ledger", "wechat", "deepseek"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
@@ -30,9 +30,9 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/vicfei/deepseek-bot"
-Repository = "https://github.com/vicfei/deepseek-bot"
-Issues = "https://github.com/vicfei/deepseek-bot/issues"
+Homepage = "https://github.com/vicfei/rsi-harness"
+Repository = "https://github.com/vicfei/rsi-harness"
+Issues = "https://github.com/vicfei/rsi-harness/issues"
 
 [project.optional-dependencies]
 dev = [
@@ -44,7 +44,8 @@ dev = [
 ]
 
 [project.scripts]
-deepseek-bot = "deepseek_bot.cli:main"
+rsi-harness = "deepseek_bot.cli:main"
+deepseek-bot = "deepseek_bot.cli:main"  # 过渡别名:存量脚本/文档不断
 
 [tool.setuptools.packages.find]
 where = ["src"]

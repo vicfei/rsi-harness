@@ -1,4 +1,4 @@
-# DeepSeek Bot（Naga）—— 窗口接入（项目层）
+# RSI Harness（仓库 vicfei/rsi-harness；Python 模块 deepseek_bot、PyPI rsi-harness）—— 窗口接入（项目层）
 
 > 全局协同协议见 https://github.com/vicfei/protocol 的 `COORDINATION.md`（唯一真相源）。
 > 本文件只做**本项目映射**，不复制全局准则。
