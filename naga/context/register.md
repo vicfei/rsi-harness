@@ -556,3 +556,29 @@
 
 - 用户点头即建:**job_3f92a3b035cd4df6a257**,`30 8 * * *` Asia/Shanghai,misfire=skip,rCeiling=R1,预算 200k——与 7 点科技早报同形态。goal 含非交易日降级(一句话说明)与固定免责尾行("以上为信息摘要,不构成投资建议"),红线在案:只做分析建议,不自动下单。
 - 投递路径复用已验证管线:到点经 daemon 调度 → web_search(worker 隔离)→ 微信推送;窗口外拒发走补发队列(#93 语义)。M6 股市轨道的首个真实证据链:明晨 08:30 首刷,last_fire 将入账。后续候选:行情数据专用工具、建议入账格式化(market.brief kind 候选记 E'''')。
+
+## 2026-11-13 #106 核销(PR #111):_listeners 空键清理 + 汇流性 PBT 收紧
+
+- 交接对账:仓库已改名 public `vicfei/deepseek-bot`;W3/批次4/批次5 早已由其他窗口完成(M2 全绿,M5 soak 28.47/30 天、P0=0)。本窗按真实队列做卫生项 **#106**(拆自 #11)。
+- 修复:`Context.on()` 的 off 效应移除 handler 后,若列表空则删 `_listeners` 键(删除前对象身份校验,防并发替换误删)。种子基线 docs/design 不动,仅 src 侧——**因此触发 C1 孪生哈希漂移,按设计走 `constitution.anchor(reanchor=True)` 合法路径入账**(note 记录 #106/PR #111),重锚后 verify=match。
+- **PBT 收紧**:汇流性测试移除"零计数视同缺席"归一化,改严格全等断言并通过——INV-1 不再依赖约定性豁免。
+- 测试 356 passed + 1 skipped(+3 回归:级联卸载/重订阅/重复卸载);三门绿;merge_gate.sh 显式红绿绿后合并。部署:daemon 重启,宪法 ok,soak 连续 28.47/30,P0=0,双微信绑定恢复。
+- 协议接入:AGENTS.md 入仓(按 TEMPLATES/AGENTS.md,node=singapore);sessionlog MEMORY_SOURCES 注册本项(project-d67b5ecfe469893d=naga)。
+
+## 2026-11-13 本窗口收官(sess_532a7aa6,naga-主线):协议接入 + 双写补记
+
+- 按 COORDINATION.md 六条准则收官:sessionlog+worklog 各补一条本窗口弧线(工作期 10-10→10-18,11-13 补记,两仓已 push);sync-singapore.sh 记忆快照同步已推(commit 5f0db6e);worklog commit dd62394。补记覆盖范围即登记册 10-10~10-18 全部批次(M2 收尾/M3/M4a/M4b/M5-1/RFC 双单,22 PR)。
+- **节点对账(本窗口此前视野外)**:仓库已改名 public vicfei/deepseek-bot;测试基线 356 passed(本窗口弧线终点 268,中间增量来自其他窗口:scheduled tasks/cron 系统/M6 应用轨道等);soak 28.47/30 P0=0(本窗口 M5-1 起表 10-15,与 11-13 吻合);M6 应用轨道已锚定(11-11 条目:股市/视频/训练三方向,A股盘前简报 job 已上线)。
+- 交接文件 .context/handoff-20261018.md 已加时效注:文中"仓库 vicfei/naga""下一批=记忆系统"等信息过时——**新窗口以本登记册 2026-11-11 应用轨道条目与最新批次为准**;记忆文件(naga-project-state)已同步改名与基线。
+- 协议接入完成:AGENTS.md(他窗已入仓)+本窗口双写闭环 + 记忆同步。
+
+## 2026-11-13 收尾补充:交接文件时效注更新
+
+- handoff-20261018.md 顶部时效注补全:本卡"下一步"已由其他窗口全部执行(记忆 #82/定时任务 #84+#86/会话注册表 #92/自省 #96/RFC 三单 #90);命令中 naga→deepseek-bot,home 默认 ~/.deepseek-bot(存量 ~/.naga 沿用)。封包状态:soak 28.48/30 P0=0,心跳 05:15Z 链 ok/磁盘 19.9GB。
+
+## 2026-12-10 五次更名 deepseek-bot → RSI Harness + RSI 定位转向(用户决策)
+
+- 用户定名 **RSI-Agent 或 RSI-Harness 二选一,项目全面转向 Recursive Self-Improvement**。选型 **RSI-Harness**:①harness 是生态品类正名(渊源即 DSH);②X-Agent 命名空间最拥挤;③M6 股市轨道下 RSI-Agent 会被金融圈读成"相对强弱指标机器人"。PyPI 两名皆空闲(已核)。
+- 执行(PR #112/#113):repo → vicfei/rsi-harness(旧址 301,描述行 RSI 化);README 双语 RSI 重定位——**RSI 循环领讲**(沉淀→影子验证→R 闸晋升→GEPA→路由自调,生产实证 −69%/GEPA 全周期/影子降档),账本/宪法转位为"缰绳"(tamper GIF 保留作缰绳证明);**M5 诚实翻绿**(soak 30/30 P0=0,时钟仍走 55+ 天;宪法 sha 刷新为当前锚 3b2efd0f——README 旧值已滞后两代);banner/social 重生成;cli.py prog 动态化(双入口点各显其名)。
+- **稳定裁决延续**:Python 模块保持 `deepseek_bot`、CLI 双入口(rsi-harness 主 + deepseek-bot 别名)、home 不动——第六次代码层改名不做,README 明注"运行时身份在账本里,不在导入路径上"。pyproject → rsi-harness 0.3.0(RSI-first keywords);**tag v0.3.0 挂起待 PyPI pending publisher**(五值:rsi-harness/vicfei/rsi-harness/release.yml/空);旧包 deepseek-bot 0.2.0 留存,墓碑发布可选。三门绿(356+1)+ 双 PR 合并。
+- 更名链(仅登记册):Naga→GrowBuddy→PersonalAgent→dsh dot→deepseek bot(11-07)→**RSI Harness**(12-10,附定位转向)。
