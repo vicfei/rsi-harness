@@ -224,7 +224,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="deepseek-bot", description="DeepSeek Bot CLI(自进化个人智能体运行时)")
+    parser = argparse.ArgumentParser(description="RSI Harness CLI(递归自我改进运行时)")
     parser.add_argument("--home", help="数据根目录(默认 DEEPSEEK_BOT_HOME 或 ~/.deepseek-bot)")
     parser.add_argument("--json", action="store_true", help="机器可读输出")
     sub = parser.add_subparsers(dest="cmd", required=True)
