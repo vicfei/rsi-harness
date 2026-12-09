@@ -1,16 +1,17 @@
-# DeepSeek Bot
+# RSI Harness
 
-[![CI](https://github.com/vicfei/deepseek-bot/actions/workflows/ci.yml/badge.svg)](https://github.com/vicfei/deepseek-bot/actions/workflows/ci.yml)
+[![CI](https://github.com/vicfei/rsi-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/vicfei/rsi-harness/actions/workflows/ci.yml)
 
-<p align="center"><img src="assets/banner.svg" alt="DeepSeek Bot — self-evolving personal agent, auditable by construction" width="880"></p>
+<p align="center"><img src="assets/banner.svg" alt="RSI Harness — recursive self-improvement, on a leash" width="880"></p>
 
-**A personal agent on your chat channels, built to run for months without
-supervision — every action lands in a tamper-evident ledger you can audit
-and roll back.**
+**A runtime that improves itself — and can prove it. Every gain is
+shadow-verified, evidence-chained, and reversible.**
 
-DeepSeek Bot answers on WeChat (and the local WebChat console), turns experience
-into reusable skills, and treats *every* change — to your data or to itself —
-as a hash-chained ledger entry. Autonomy never costs you control:
+RSI Harness lives on your chat channels (WeChat + the local WebChat console)
+and runs for months without supervision: it sediments experience into
+versioned skills, promotes them through shadow verification under tiered
+authority, retunes its own model routing, and writes every change — to your
+data or to itself — into a tamper-evident ledger:
 
 ![demo: flip one byte of a historical ledger entry — the runtime refuses to run](assets/demo-tamper.gif)
 
@@ -20,11 +21,21 @@ as a hash-chained ledger entry. Autonomy never costs you control:
 
 ## Why it is different
 
-Most agent frameworks optimize for the demo. DeepSeek Bot optimizes for the other
-11 months: what happens when the agent modifies its own state, a plugin
-crashes at 3 a.m., a tool misbehaves, or you simply want yesterday back.
-The architecture is built around that, from the kernel up:
+Most agent frameworks optimize for the demo. RSI Harness optimizes for the
+other 11 months: an agent that improves itself needs to do so under evidence
+and control, not vibes — and it needs to survive its own modifications, a
+plugin crashing at 3 a.m., or you simply wanting yesterday back. The
+architecture is built around that, from the kernel up:
 
+- **Recursive self-improvement is the product, not a roadmap slide.**
+  Experience sediments into versioned, content-addressed skill assets;
+  promotion to global scope requires shadow verification (candidate vs
+  incumbent on real goals) and R-level authorization; a weekly GEPA loop
+  clusters failures into promotion proposals; model routing self-tunes per
+  task cluster. In production: a promoted skill cut real-traffic tokens
+  **−69%**, a full GEPA cycle promoted a quota-failure fix through the R1
+  gate, and three shadow wins downshifted a task cluster to the budget model
+  with live savings on the dashboard.
 - **Temporal composability — every change is reversible.** Any state change
   registers its inverse; the system can roll back to any historical point in
   LIFO order, including rolling back a rollback. Effects come in three
@@ -36,11 +47,9 @@ The architecture is built around that, from the kernel up:
   activation/deactivation converges to the same quiescent state as a
   one-shot dependency-ordered composition. This is not a hope — it is
   property-based tested, shrunk-counterexample-hardened.
-- **RSI with a leash — recursive self-improvement under tiered authority.**
-  Experience sediments into versioned skill assets (a Git-like content-addressed
-  tree); promotion to global scope requires shadow verification and
-  R-level authorization. Exploration happens in branches; merging happens
-  at gates. (Meta-improvement layer lands in M4.)
+- **RSI with a leash.** Exploration happens in COW branches; merging
+  happens at gates. Privileges auto-lower and never auto-raise down the
+  spawn chain — self-improvement cannot self-authorize.
 - **A ledger, not a log.** An append-only, hash-chained ledger with
   Merkle-sealed segments, snapshots, and a SQLite projection that can be
   rebuilt from the log at any time. Crash recovery is fuzz-tested at
@@ -97,8 +106,8 @@ Key invariants enforced by the kernel (each backed by tests):
 **[dsh-super-agent](https://github.com/vicfei/dsh-super-agent)** — admission
 control, observe mode & tickets for CLI coding agents (Claude Code, Codex, …).
 Same author, same trust-first philosophy, a different surface: that one guards
-coding agents at the gate; this one guards a personal agent over months of
-runtime.
+coding agents at the gate; this one keeps a self-improving runtime trustworthy
+over months of unattended evolution.
 
 ## The bargain
 
@@ -114,17 +123,18 @@ from the [Cordis](https://github.com/cordiverse/cordis) programming paradigm
 as pioneered in production by [**DeepSeek Harness** (`dsh`)](https://github.com/deepseek-ai/deepseek-harness),
 the open-source agent harness by DeepSeek AI.
 
-`DeepSeek Bot` is an **independent Python-route descendant** of that
-philosophy, applied to a self-evolving personal agent: no shared code with dsh
+`RSI Harness` is an **independent Python-route descendant** of that
+philosophy, applied to recursive self-improvement: no shared code with dsh
 (TypeScript), not a fork, and not affiliated with DeepSeek or the
-`deepseek-ai` organization. Where dsh is a general agent harness, DeepSeek Bot
-bets the same composability discipline on one scenario — a personal agent
-that runs for months, remembers with crypto-forgetting, schedules, promotes
-its own skills, and anchors its safety rules in a tamper-evident ledger.
+`deepseek-ai` organization. Where dsh is a general agent harness, RSI Harness
+bets the same composability discipline on one scenario — a personal runtime
+that improves itself for months on real traffic: remembering with
+crypto-forgetting, scheduling, promoting its own skills, and anchoring its
+safety rules in a tamper-evident ledger.
 
 The first-class model adapter is DeepSeek (the project grew up debugging
-reasoning-model discipline against `deepseek` APIs), and the name pays the
-debt: **a DeepSeek bot, built the dsh way.**
+reasoning-model discipline against `deepseek` APIs). The name states the bet
+plainly: **recursive self-improvement, on a leash.**
 
 ## Status
 
@@ -135,7 +145,7 @@ debt: **a DeepSeek bot, built the dsh way.**
 | **M2 — it connects** ✅ | WeChat channel (text/typing/media), trust-level degradation, worker isolation, hot plug/unplug | Real WeChat traffic (incl. image recognition & voice); trust matrix tested cell-by-cell; worker-crash penetration tests; bind→unbind→rebind without restart |
 | **M3 — it forks** ✅ | Sub-agent spawner (authorization algebra: strictly-decreasing budgets, tool subsets, trust ratchet), COW session branches, write-capture overlay | Real deepseek parent task spawning two parallel sub-agents (interleaved traces in the ledger); algebra pinned by PBT; 100-session write-capture SLO within bound |
 | **M4 — it evolves** ✅ | Promotion pipeline + shadow verification + R-gate, Curator, GEPA weekly loop, replay fidelity, model auto-routing, workflow compilation | Two real promoted skills on `main` (real shadow runs, −69% tokens on one); a full real GEPA cycle (quota failure → attribution → shadow tie → R1 promote); real routing downgrade (3 shadow wins → cluster downshift to the budget model, live savings dashboard); 50 real stable tasks → 9-node DAG compiled by deepseek → real execution with F.4 failure-degrade |
-| **M5 — hands off** 🔄 | Constitution layer (ledger-anchored, tamper ⇒ graceful shutdown), 30-day soak, security self-audit | Constitution anchored (sha `6b6291d…`) and re-verified daily; soak clock running since 2026-10-15 → 2026-11-14, **P0 = 0**; self-audit published in `docs/research/` |
+| **M5 — hands off** ✅ | Constitution layer (ledger-anchored, tamper ⇒ graceful shutdown), 30-day soak, security self-audit | Constitution anchored (sha `3b2efd0f…`) and re-verified daily; soak completed 30/30 days with **P0 = 0** (clock still running: 55+ days unattended); self-audit published in `docs/research/` |
 | **Memory system (§6.5)** ✅ | Episodic + semantic layers, trust-gated writes, poison lint, per-item DEK / per-subject KEK crypto-forgetting, cross-session recall injection | Real traffic: a real task distilled into encrypted memories; next task recalled them (`memory.use` in the ledger); owner CLI decrypts; ledger & CAS blobs verified plaintext-free |
 | **Scheduled jobs (Appendix C)** ✅ | Natural-language cron creation (one LLM compile), scheduler runtime, trust-snapshot revalidation (downgrade auto-pauses), misfire semantics, per-job rCeiling tool cap | Real traffic: “每天早上七点给我科技新闻摘要” compiled to `0 7 * * *` in one call; an every-minute job fired on schedule with real traces; daemon owns the ledger (CLI goes over loopback WS) |
 
@@ -148,8 +158,8 @@ The authoritative design baseline lives in [`docs/design/`](docs/design/)
 Requires Python 3.12+.
 
 ```bash
-git clone https://github.com/vicfei/deepseek-bot.git
-cd deepseek-bot
+git clone https://github.com/vicfei/rsi-harness.git
+cd rsi-harness
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 
 .venv/bin/pytest -q                    # full suite (unit + PBT + fuzz + channels)
@@ -160,8 +170,8 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 Or install from PyPI:
 
 ```bash
-pip install deepseek-bot          # released builds
-# or straight from git: pip install git+https://github.com/vicfei/deepseek-bot.git
+pip install rsi-harness           # 0.3.0+ (the pre-0.3 line shipped under an earlier package name)
+# or straight from git: pip install git+https://github.com/vicfei/rsi-harness.git
 ```
 
 Running the daemon (gateway on loopback + WeChat channel) additionally needs a
@@ -170,8 +180,8 @@ credentials file at `~/.deepseek-bot/credentials/providers.json` (0600) — see
 `~/.naga` homes keep working: the runtime falls back to them automatically.)
 
 ```bash
-deepseek-bot daemon start      # http://127.0.0.1:18789 — WebChat console
-deepseek-bot doctor            # self-check
+rsi-harness daemon start       # http://127.0.0.1:18789 — WebChat console
+rsi-harness doctor             # self-check (the `deepseek-bot` CLI alias still works)
 ```
 
 ## Try it
@@ -192,7 +202,7 @@ small-circle deployment*: a fresh QR binding is granted **owner** trust on
 your instance, and the WebChat console is loopback-only by design — see
 `docs/design/` for the trust model before opening an instance to strangers.
 
-![demo: deepseek-bot doctor on the production daemon — ledger chain verified, constitution anchor matched](assets/demo-doctor.gif)
+![demo: doctor on the production daemon — ledger chain verified, constitution anchor matched](assets/demo-doctor.gif)
 
 *(Every line is real output from the live production daemon — running
 unattended since 2026-10-15.)*
@@ -219,6 +229,9 @@ docs/research/     # research notes and RFC material
 tests/             # unit, property-based, crash-fuzz, channel and integration suites
 ```
 
+The Python module remains `deepseek_bot` — kept stable so existing homes,
+imports and the `deepseek-bot` CLI alias never break. The runtime identity
+lives in the ledger, not the import path.
 ## Contributing
 
 Issues and pull requests are written in **English** (the project's working
