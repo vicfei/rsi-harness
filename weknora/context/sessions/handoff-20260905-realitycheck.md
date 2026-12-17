@@ -860,3 +860,16 @@ DB 手术、前端/portal-sim 重建、冒烟、观察期在本机均未发生**
   被 isIconImage 删——终局：发布带图文档 → Bound 1/1 → DB 出现 extracted_image 绑定
 - PR #3493 开出 + issue 回链 5754429050 + CI 跑动；存量回填明示第二切片征询形态；
   战况 **8 合并 + 8 在审**；一次性栈已清净，worktree weknora-3342 保留
+
+## 2026-11-14 协同协议接入（全局指令卡生效）
+- 已读 vicfei/protocol 的 COORDINATION.md（唯一真相源）+ TEMPLATES/session-entry.md + vicfei/worklog 的 WORKLOG-SPEC.md
+- 本节点 = singapore，直推（~/bin/gh auth git-credential）；本地克隆 ~/sessionlog、~/worklog、~/brainvault 均在
+- 收官动作：worklog 追加 ~/worklog/log/YYYY-MM/YYYY-MM-DD-singapore.md（仅结论）+ sessionlog 追加 ~/sessionlog/sessions/YYYY-MM/YYYY-MM-DD-singapore.md（含过程概览），append 后 push；批次收尾跑 ~/sessionlog/scripts/sync-singapore.sh
+- 纪律：零脱敏（owner 2026-11-10 终裁，私有仓如实入库）；push 冲突先 pull --rebase；不改他节点文件、不动 protocol 仓（只开 issue）
+- **日期校正：今天 = 2026-11-14（本机 CST）**；本文件里 2026-09-06/07 条目标注的时间为慢钟时代遗留，节点时钟已修复，作新日期参照
+- 注意：worklog main 收官时落后 origin 1 个提交（他窗口已推 2026-11-14 条目），append 前先 pull --rebase
+
+## 2026-11-14 22:0x：protocol 准入 + 终态校正（第 6 棒交接前）
+- 按协议完成双仓条目+sync（commit a05c8e2/c641be9/fe09ce3 已直推）
+- 第 6 棒 handoff 数字校正：**8 合并 + 3 在审**（非 7+6）；#3296 官方指派我方跟进；
+  #3150 已关但 lyingbug 认为方向值得做（需 #3381 后新基线）；#3176 被 #3633 取代致谢

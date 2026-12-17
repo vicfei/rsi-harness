@@ -992,3 +992,431 @@
 - **v0.9.0 API 行为变化三点实测入册**：①knowledge-chat 需先建会话（裸 session_id 报 1003 Session not found）；②/system/sandbox-check 走 RBAC g.Admin()（租户 Admin+），非授权 token 报"invalid or expired token"（文案误导，实为权限拒绝）；③登录响应 JWT 在顶层 `token` 字段（非 access_token）
 - 测试账号 opencode-manual 已提 is_system_admin=true（DB 直改，R28 惯例；便于 v0.9.0 管理面探索；租户角色保持 owner——一度误降 admin 已复位）
 - knowledge-chat 冒烟：298 SSE 事件/检索命中 1/references 事件带 knowledge_references/complete 带 final_content——**引用通道在 v0.9.0 照常工作**（SSE 契约战役 knowledge-chat 侧证据新增 v0.9.0 版本锚；agent-chat 侧未测）
+
+## 2026-11-03 R38 — 第 22 轮扫描：v0.9.0 后 4 天 80 合并；真机会牌 #4962（沙箱 Registry Mirror）；5 dirty 待 rebase
+- 大盘：10-30 14:00 以来 **80 件合并**（main 头 11-02 d9c1cf65f）；我方 7 PR 第 6 波零叫号（双端点零动静）；#3522/#3501 无变化；唯一未合关闭=#5026（yetuge 数据分析，个案）
+- **真机会：#4962（沙箱镜像 Registry Mirror/非安全传输，Feature）**——10-31 开、2.5 天无配对零评论、作者 AndrewTsao 一次性报告者（无自续风险）；**代码实锚**：sandbox.go:53 `DefaultDockerImage="wechatopenai/weknora-sandbox:main"` + :63 `DefaultCubeTemplateImage="...:main-cube"` 硬编码 Docker Hub，内网/离线部署真痛点；撞车检查：近 80 合并无 registry/mirror 件（nullptr 沙箱线在做浏览器共享/rebind，正交）；**双重价值**：内网 registry 正是内部 fork DMZ 适配的同类需求；注意 docker 后端 image 本就 per-config 可改（我们 PUT 过），痛点主体在默认值+cube 模板路径+拉取传输层；动作待用户裁决：直接认领 issue 评论+PR 同日打包（快车道打法）或先设计评论探维护者入口
+- 在途维护：5 PR（#4182/#4069/#3566/#3251/#3283）复查仍 dirty（累计 80 合并后更严重），rebase 待批；#3062 排队第 57 天
+- 新池配对：14 新 issue 中 bug 型全配对（5019/5008/5027+5028/5052/5034/5024）；未配对=#4968（local_browser 兼容，lyingbug 自域）、#5003/#5001（linghengqian 自续型）
+- 快车道持续验证：#4714 Runcrate 模型 provider、#4807 SearchApi 搜索 provider、#4936 DuckDuckGo 修复、Claude 5.5 OpenRouter 均 1-2 天合并——provider 小件 lane 仍活
+
+## 2026-11-03 R39 — #4962 战役当日闭环：深度分析→实现→测试全绿→issue 评论+PR #5053 投递
+- **深度分析（当前 main d9c1cf65f 重锚，断网前后各一次——旧分支分析全部作废重验）**：拉取全在下游（Docker Engine via docker.sock / Cube 集群 BuildTemplate / E2B FromImage），app 零拉取、零 go-containerregistry 依赖 → 修复本质=引用重写；四个默认镜像常量共享仓库路径 weknora-sandbox（:main/:main-cube/:main-desktop/:main-desktop-cube，桌面双变体为双模式重构新增）；normalizeImageRepository 本就剥任意 host 比较，镜像化引用天然过 standard 判定
+- **实现（ff04109c2，feat/sandbox-image-registry-mirror 基 upstream/main）**：新 internal/sandbox/image_mirror.go——WEKNORA_IMAGE_REGISTRY_MIRROR 仅重写仍指向 DockerHub（隐式/显式 docker.io）的标准镜像引用，保 tag/digest、幂等、管理员自填私有 host 放行；Standard*Image() 四访问器替换 16 个调用点（cube 8/e2b 4/docker catalog 1/service merge 1/DefaultConfig 1）；文档=.env.example+04-configuration.md
+- **诚实设计点**：INSECURE flag 不做（app 无拉取动作，no-op 会误导运维）——文档指路 daemon.json insecure-registries；issue 评论明示该取舍并留"后续 sandbox-check 探测镜像可达性"为讨论项
+- **测试**：image_mirror_test.go 五函数（重写表 14 例/无 mirror 透传/mirror 归一化/访问器/catalog 护栏）；`go test ./internal/sandbox/ ./internal/application/service/` 全绿——唯一失败 TestSkillPythonVerifier 为宿主 Python 环境存量破损（纯净 main 复现同败+S-16 旧档，PR 正文已注明）；go build ./... + vet 过
+- **投递**：issue #4962 认领评论（6584091679，中文线程）+ PR **#5053** 同日；铁律自查双零（zcode/generated with/🤖 各 0 匹配）；CI 启动 pending
+- 流程注记：本轮一个险情——首次分析在旧分支 merge/upstream-20260904 上做完，切新分支后全部锚点重验才发现桌面双变体（旧分支只有 2 常量），"分支从 upstream/main 切+证据以当前 main 为准"纪律再立一功
+
+## 2026-11-03 R40 — 用户质疑触发 #5053 测试补强：wire 载荷断言×5 + 真机 docker E2E + 修一个真缺口
+- **用户两问（基点？充分？）触发复盘**：①基点实锚——upstream/main 仍=d9c1cf65f（fetch 复核），分支 merge-base 同值落后 0 提交，PR MERGEABLE；②充分性质疑命中真缺口——第一轮只测了重写函数，"设 mirror 后载荷真的上 wire"无人断言
+- **补强五测（38c57c842）**：cube 标准构建/桌面构建/in-place rebuild 载荷断言 + e2b 标准/桌面 fromImage 断言（全部 t.Setenv mirror + httptest 桩捕获 wire 载荷）；顺带验证"hub 形态 imageInfo 在 mirror 激活时仍识别为 standard"
+- **修一个真缺口**：dockerSettingsFromConfig 原样透传配置 image——配置里存 Docker Hub 形态（手填/引入 mirror 前保存）会绕过 docker 路径的 mirror；settings 投影层补 ApplyStandardImageMirror（外来 host 仍放行）
+- **真机 E2E（env 门控 WEKNORA_DOCKER_MIRROR_E2E，CI 自动跳过）**：registry:2@127.0.0.1:5000 + 沙箱镜像推成镜像路径 + 删本地 tag 排除假阳性 → EnsureStandardTemplate → daemon 持有 127.0.0.1:5000/...:main（2.03s PASS）——应用发镜像引用+Engine 从本地 registry 解析拉取的完整闭环实锚
+- 诚实边界（PR 评论已公开）：cube/e2b 断言打的是 httptest 桩非真集群——本进程能控的"上 wire 的引用"已全部钉死；真 Cube 集群验证恰是 WSL2 Cube 四件套到货后 sandbox-check deep 顺手可做之事
+- 全量回归：sandbox 18s + service 90s 全绿（仍排除 S-16 存量）；PR 评论 6584846344 已发；现场已清（registry 容器+镜像 tag 均删）
+- **追加（用户提议跨节点分工）**：真 Cube 验证委托 WSL2 节点——新增双重门控集成测试 `TestIntegrationCubeTemplateBuildCarriesMirror`（build tag `integration` + env `CUBE_MIRROR_E2E`，d895f097c 已推 PR 分支）：ReplaceStandardTemplate 发镜像引用 → 轮询 READY（envd 探针闸门=拉取成功的充分证据）；委托 prompt 存 `/home/ubuntu/WSL2-TASK-5053-cube-mirror-verify.md`（含 registry:2 灌镜像步骤、交叉取证=registry GET 日志、四件套顺手收集、回执格式）；回执到后 SG 侧定夺是否在 PR 追评论附真集群证据
+
+## 2026-11-03 R41 — WSL2 回执：真 Cube 集群 PASS，#5053 验证故事闭环；反馈回灌；隧道断待重建
+- **WSL2 真集群验证 PASS（10.04s）**：TestIntegrationCubeTemplateBuildCarriesMirror 在自托管 CubeSandbox v0.7.3（cube-api 4411c96b，镜像 main-cube@sha256:fb79ed7e…）上通过——模板就地重建、引用断言 mirror 形态、READY 达成；交叉证据=registry:2 日志 8 条 manifest/blob GET（拉取方 go-containerregistry/v0.21.6=Cube 集群构建器，测试前本地 tag 已删）；**PR 证据评论已发（6592534793）**——#5053 验证覆盖现全链：单测→wire 桩断言→docker 真机→真 Cube 集群
+- **WSL2 两反馈回灌（a32934559 已推）**：①integrationConfig 增加 CUBE_ALLOW_PRIVATE=1 门控（loopback CubeAPI 被 SSRF 出站策略拦，默认行为不变）；②默认端口注释记"部署间有差异（3000/8480 已验证）"；委托文档 Go 版本笔误（写 ≥1.24，go.mod 实际 1.26）确认在案
+- **四件套到手但隧道已断**：WSL2 回执称 SG 侧曾验 9300 通，本轮复锚=连接瞬拒/无监听（网络漂移，只能 WSL2 侧重建）；数据面 8480 从未建隧道（deep 校验需要）；四件套=api_url http://127.0.0.1:9300（SG 视角）/api_key 未展示（自托管默认形态待试 e2b_000000）/template_id tpl-a369c6316ac446d3ae5a0fef/sandbox_domain cube.app/数据面 8480
+- **待用户动作**：让 WSL2 重建双隧道 `ssh -f -N -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -R 9300:127.0.0.1:3000 -R 9301:127.0.0.1:8480 ubuntu@<SG>`（9301 新增=数据面）→ SG 侧随即跑 cube sandbox-check（deep）→ 建 cube 配置 → 双后端对比测试
+- WSL2 现场注记：mirror-registry-5053 容器须保留（标准模板现指向本地 mirror，删容器则未来模板重建拉镜像失败）；~/WeKnora-5053 clone 保留待复验（一条命令可复跑）
+- PR 状态：4 commits、MERGEABLE、CI 对新提交排队中；v0.9.0 rebase 提醒已澄清（基点 d9c1cf65f 晚于 v0.9.0 发布，无需因它 rebase）
+
+## 2026-11-03 R42 — Cube 后端接入：双隧道+容器网络打通，deep 四绿一红（egress），cube 配置已建
+- **隧道新形态（WSL2 侧升级）**：systemd user 服务 `cube-tunnel.service`（Restart=always+linger，断线 10s 自愈，替代裸 ssh -f；旧重建命令作废）；SG 侧复锚 9300 `{"status":"ok","sandboxes":0}`、9301 HTTP 400（proxy 对裸根路径正常拒）✓；WSL2 记了 pkill -f 自匹配坑（[s] 方括号正解）
+- **容器网络坑（SG 侧现场排掉）**：app 在容器内，隧道绑宿主 loopback → 首次 deep 校验"端点拒绝连接"（8ms 瞬拒=容器自身 loopback）；解法=宿主 socat 网桥转发：`172.18.0.1:19300→127.0.0.1:9300`、`19301→9301`（apt 装 socat，nohup 起，**重启会丢——待固化**；备选=WSL2 隧道直接绑网桥 IP，需 SG sshd GatewayPorts）
+- **deep 校验结果（两跑一致）**：api_url_reachable✓495ms／credential_valid✓（**默认占位 e2b_000000 直接通过**）／template_exists✓（tpl-a369c…被认）／**sandbox_exec✓592ms（真实建沙箱执行探针，走容器→socat→隧道→WSL2 集群全链）**／egress_available✗（沙箱内 DNS 解析超时 curl:28，两跑同错=稳定环境问题，非策略跳过；WSL2 回执曾提其 cube 有独立 egress 组件且本机 docker daemon 有死代理——出网问题归属 WSL2 侧诊断）
+- **cube 配置已建**：id `ccb503c1-aa74-4411-8c23-8d5265f84b14`，name wsl2-cube-tunnel，type cube，allow_private_endpoints=true（loopback/网桥 IP 必需），端点 172.18.0.1:19300/19301，template tpl-a369c6316ac446d3ae5a0fef，api_key 默认占位有效；http 明文经隧道无 mkcert/TLS 问题（登记册预判的 rootCA 坑未触发）
+- **双后端格局成**：docker-local（id 2f009e19）+ wsl2-cube-tunnel（id ccb503c1）并存于 v0.9.0 栈；待办=①把 egress 问题带话 WSL2（沙箱内 DNS/出网诊断，影响技能安装类对比）②socat 转发固化（systemd unit 或 GatewayPorts 方案）③双后端对比测试（执行/生命周期可先行，技能安装等 egress 修复）
+
+## 2026-11-03 R43 — WSL2 意见评估 + egress 修复复锚：Cube deep 五项全绿，双后端对比解锁
+- **WSL2 egress 三层根因修复（NAT 直通+systemd 固化）经 SG 复锚确认**：deep 校验五项全绿（egress "reachable via cn:baidu"，与 docker 后端同探针目标）——**Cube 后端在 v0.9.0 栈完整验证，双后端对比测试（含技能安装类）全部解锁**
+- **WSL2 意见评估结论**：11 项清单质量高、定性基本准确；两个"真 bug"判定——①SSRF 集成测试缺陷=准确但**已修**（a32934559 已推+PR 评论 6592534793 已发，其起草的 PR 评论因此过时，**不照贴**：会重复发布已有证据+提出已落地的 diff，观感"作者不看自己分支"）；②CubeSandbox 重启非幂等（eBPF tc attach+NAT MASQUERADE 重启丢失、服务不恢复、egress 容器照常 running 静默失败）=**成立**，支持反馈 CubeSandbox 上游，报告内容需 WSL2 台账三层根因，是否发+用何账号待用户拍板
+- 微勘误：WSL2 清单第 1 项"文档假设错误"——33000/80 出自仓库集成测试原作者环境注释（非 SG 凭空假设），该注释已在 a32934559 记录部署差异；其余定性（含它自认的 3 项自身失误）均认可
+- WSL2 过程注记值得记档：pkill -f 自匹配坑二踩（[s] 方括号正解）、ssh ExitOnForwardFailure 静默绑定失败、代拉管道流污染净化法
+
+## 2026-11-03 R44 — 并行两线：双后端对比首批数据（timing+技能安装）+ CubeSandbox issue 草稿
+- **对比①执行/出网时延（3×deep 取样）**：docker exec 31-71ms/egress 174-352ms vs cube（经隧道跨节点）exec 290-329ms/egress 419-459ms——约 10 倍差主要由隧道 RTT+跨节点链路贡献，两端波动均小；本地同机房部署 cube 时差距应显著收窄（本组数据代表的是"跨节点自托管"形态）
+- **对比②技能安装（同包双端）**：自制 net-probe 技能（SKILL.md+requirements.txt 装 six==1.17.0+验证脚本）zip 上传两端 sandbox-configs——**docker ~20s ready、cube ~30s ready，双成功**；cube 全程走通隧道往返+WSL2 建沙箱+出网 pip 安装+验证+快照——**WSL2 的 egress 修复在真实产品流中验证**（技能 id：docker 37d960a9 / cube c0c3f15d）
+- 方法论入档：技能包格式=zip{SKILL.md(frontmatter name+description)+scripts/+requirements.txt}；安装异步（202+skillID），轮询 GET /sandbox-configs/:id/skills/:skillId 到终态；zip 命令节点没有，用 python zipfile
+- **CubeSandbox issue 草稿**（/home/ubuntu/DRAFT-issue-cubesandbox-egress.md）：重启非幂等三层根因+复现+期望+临时规避框架已成，三处 [待补] 需 WSL2 台账（内核版本/tc 与 iptables 前后对比输出/规避命令）——待用户审批后投递，勿直接发
+- 对比剩余维度：空闲清扫（需短 TTL 配置观察回收）、session vs user 分配模式（需 WEKNORA_SANDBOX_USER_ALLOCATION=enabled+Redis 已配）——择期执行
+
+## 2026-11-03 R45 — #5053 CI 修复+rebase（lll×7 重构；main+4 rebase 唯一冲突 writableLayerSize 1G→64G）；WSL2 认领错位+issue 素材待传
+- **CI 双问题当场修**：①golangci-lint 挂=lll 行宽 7 处（测试表最长 162>120）——变量化重构（mirroredRepo/adminRef），本地 awk 扫描全文件≤120 复验；②mergeable 转 CONFLICTING（main 前进 4 提交）——rebase 唯一冲突在 cubeStandardTemplateSpec：上游把 writableLayerSize 1G→**64G**（注释：全部会话工作区与依赖活在这层），解法=上游 64G+注释 ∪ 我方 StandardCubeTemplateImage()；上游已同步改测试断言（cube_remote_client_test.go:719 / cube_template_catalog_test.go:425 均 64G），自洽
+- 结果：5/5 rebase 完成（头 4a23f5109），sandbox 全量 16.9s 绿，force-with-lease 推送，CI 重启 pending，**MERGEABLE 恢复**；教训：本机装 golangci-lint 预检可省一轮 CI——下次提交前跑 `golangci-lint run internal/sandbox/`（若可装）
+- **WSL2 回执认领两错位**（PR 评论草稿作废正确+33000 出处勘误），台账 c0d5dee；其 CubeSandbox issue 英文全文已成于 WSL2 侧 `~/sr-exp/cubesandbox-egress-issue.md`——**文件在 WSL2 文件系统，SG 取不到，需其 scp 过来**（转发命令已给用户：scp 至 ubuntu@43.134.172.70:/home/ubuntu/）；到手后 SG 侧流程=审读+与我中文草稿互校+铁律自查→用户批准→vicfei 账号投递→登记跟踪
+- 上游 4 提交里含 #5031 BrowserSkill v0.4.1（对应新 issue #4968 的修复，lyingbug 自域快速闭环又一例）
+
+## 2026-11-03 R46 — 公司生产反馈核实（两条均实锤）+ #2984 战役开工：web 排序权重可配置化已实现
+- **生产反馈核实（代码级实锚，fork v3.1 同款验证）**：①问答混入弱相关图片——图片 OCR/caption 分块与文本同池召回（门槛低），fork v3.1 无 rerank 时零语义把关（新版 main 的 pictorial 保留设计 fork 没有），主因=无 rerank+caption 质量差；②本地库与 web 结果混排且本地靠后——三环机制：chat_pipeline/search.go 两 goroutine 同列表混排 + **web 结果硬编码 Score=0.6（conversion.go:73，fork 同款）** + merge 按分排序后 filter_top_k 截断挤掉本地；rerank 开启时 CompositeScore 来源权重 0.95 仅象征性惩罚
+- **#2984 战役（用户指令：bocha E2E+同日打包）**：查重命中 **#2984（09-02，open，零配对）**——与反馈镜像同题（IM+KB+web 混排、SEO 压内部文档）；bigdu332 09-27 申请方案 1（级联）零回复五周无 PR；我方走**方案 2 最小非破坏形态**：不新开 issue（会撞车），PR 将 close #2984+评论向两位先行者致意
+- **实现完成（0fc5f9c83，feat/web-search-blend-weights 基 upstream/main e3fb2335b）**：types.RetrievalConfig +web_search_base_score/web_search_source_weight（omitempty+GetEffective* 双方法+双默认常量 0.6/0.95，RRF 字段同款模式）；消费点在管线阶段内部解析 tenant.RetrievalConfig（Search 阶段 WithBaseScore、Rerank 阶段 opts.SourceWeight）——覆盖 QA/quick answer/IM/embed 全入口且不动 ChatManage/DI；handler 双 0-1 校验；searchutil.WithBaseScore 选项（0 回落默认）；CompositeScore/scoredCopy 加权重参数；文档=11-web-search.md 新节（含 #2984 引用）
+- 测试：types/searchutil/reranking 新单测三文件 + 全量绿（service 89s 含 chat_pipeline/handler）+ go vet 过；#5053 CI 四项全过（lll 修复生效，golangci-lint 8m13s pass）
+- **E2E 阻塞点：bocha 密钥本节点未找到**（providers 空/dev.env/交接档均无）——已实现部分就绪，等密钥或用户在栈 UI 配好 bocha 即跑基线（stock v0.9.0 复现）→分支镜像（修复验证）→评论+PR
+
+## 2026-11-03 R47 — #2984 战役当日闭环：bocha E2E 三段验证 + PR #5070 投递；执行区磁盘第三次事件
+- **bocha E2E 三段全过**（stock v0.9.0 + bocha 真搜索 + 分支 bookworm 二进制换装法）：
+  ①基线复现：同题（KB 文档可答+联网开）→ 11 引用=1 本地 0.747 + **10 web 全钉 0.600**（SEO 噪音页），引用列表 10:1 web 主导——生产反馈机制实锤；
+  ②修复验证：PUT web_search_base_score=0.3 → web 全降 0.3、本地居首（任何 >0.3 本地命中压过全部网页）；
+  ③默认回归：旋钮清零 → web 回 0.600——**不设置=行为零变化**
+- 前置排障三件记档：会话默认绑助手走 agent 流（需 agent_enabled:false+管线确认）、web 检索需 provider 设 is_default（否则 web_config_missing 静默跳过）、paradedb 查询扩展报 3678（side-find 另记）
+- **投递**：#2984 认领评论（6597932726，向 YG52052051/bigdu332 致意+方案 2 定位）+ **PR #5070**（Closes #2984）；铁律自查双零
+- **执行区磁盘第三次事件**：后台 docker build 的日志灌满会话 exec 小文件系统→输出全断；处置=TaskStop+盲清会话日志+docker builder prune；镜像构建改道=**golang:1.26-bookworm 容器构建二进制+docker cp 换装**（-buildvcs=false 治 git 属主、CGO 必需 sqlite-vec、宿主 glibc 过新不可直编）——此法 10 分钟替代整镜像构建，磁盘友好，已验证可复用；清自家旧测试镜像 ~6G；栈已恢复 stock（healthy）
+- bocha provider 留存栈上（is_default，密钥不落登记册）；#5070 待 CI
+
+## 2026-11-03 R48 — CubeSandbox 线事后复查（状态错位第二起）：issue #2141 与 PR #2142 复查通过，一项架构疑问待 WSL2 答辩
+- **状态错位第二起（我方滞后）**：CubeSandbox issue **#2141**（06:07）与 PR **#2142**（06:12，fix/egress-net-deferred-install）昨夜已由用户拍板投递，我方"互校→自查→批准"四步被实际进度越过，审读转事后复查；WSL2 提出并落地新纪律=里程碑事件（issue/PR/部署）入 worklog，各节点拉取可见——我方镜像遵守：登记册本就承担此职，跨节点动作前先拉对方 worklog
+- **issue #2141 复查：通过**。与 scp 文件逐字一致（仅首行标题行由 GitHub title 承载）；泄密检查干净（环境泛化：Ubuntu/WSL2/内核号/默认子网，无用户名/内部主机名/公司信息）；技术表述稳妥——"钩子不存在"有全仓 grep 背书、eBPF 项诚实降级为"观察项"、workaround 如实注明绕过 TPROXY；无 AI 署名问题
+- **PR #2142 复查：实现紧凑通过，一项架构疑问**。5 文件 +29/-6：path unit 盯 /sys/class/net/cube-dev 出现触发 egress 安装、ConditionPathExists 限定 one-click 环境、PartOf 随栈停、注释同步去"虚构钩子"化、common.sh 收录 *.path 安装——各点到位。**疑问（已转 WSL2 答辩）**：oneshot+RemainAfterExit=yes 的服务在"延迟成功退出"后处于 active(exited)，systemd path unit 的 Unit= 触发是 start 语义——对 active oneshot 是 no-op；若 cube-dev 在 30s 等待窗之后才出现（首次建沙箱恰是懒创建场景），规则是否真的会重装？若 WSL2 三段验证未覆盖"冷启动+>30s 后建首个沙箱"时序，建议补测或改用去 RemainAfterExit/模板化 restart 触发
+- 跨节点协作记档：scp 判断验证正确（出站 SSH 直达）；WSL2 另有 MinerU/harbor 线与 WeKnora 4.1.3 适配在跑（用户直管，不属 SG 战线）
+
+## 2026-11-03 R49 — #2142 二版复查通过：trampoline 修复各点到位，跨节点复查链路首次全闭环
+- **疑问实锤与修复**：SG 提出的 path-unit start 语义对 RemainAfterExit oneshot no-op 问题被 WSL2 实锤双证（ExecMainStartTimestamp 不动+down 后 start 链不回）；其验证 B 原用 restart 触发=验证设计与语义不匹配（其自认）；修复=SG 方案 b 变体：trampoline 单元（Type=oneshot 无 RemainAfterExit，ExecStart=systemctl --no-block try-restart 安装单元）
+- **二版复查五点全过**：①try-restart 语义正确（active(exited)→stop+start 重跑 ExecStart；inactive 时 no-op 硬化）②--no-block 有实测教训背书（嵌套 job 同步等待可观察假失败）且落注释 ③path 单元 Unit= 改指 trampoline，注释含实锤证据 ④trampoline 免 target 接线（path 触发+PartOf 停栈传播成对）⑤透明评论 6599779515 在位（缺陷过程+证据+设计理由，给维护者完整记录）；单 commit f72fa3c7 用户重签 DCO
+- 遗留（诚实）：冷启动全时序终验（冷启→30s+→建沙箱→curl）留合并前有条件环境补——机制链已等价覆盖，SG 认可此安排
+- **跨节点复查链路首次全闭环**：提交→对侧复查→抓出真缺陷→实锤→修复→透明记录，worklog 双向纪律首日兑现；两枚新坑入册（oneshot+path start 语义陷阱、ExecStart 嵌套 systemctl 必须 --no-block）——均为 SG 登记册可复用教训
+- **#5070 CI 首轮 lint 修复**：errcheck×2（新校验块 c.Error 补 `_ =` 前缀，agent_grant.go 同款惯例；存量同型行不标记=linter 只查新行）+ lll×1（scoredCopy 四参行折行）；已推（style commit），CI 重跑验证中——**流程教训升级：提交前本地预检 gawk>120 + errcheck 惯例，两条 PR 各交了一次 lint 学费**
+
+## 2026-11-03 R50 — 第 23 轮扫描：真机会牌 #5069（跨空间共享 KB 图片 403，我方 #3069 同族专域）；#5053/#5070 双 clean 排队
+- 大盘：今日仅 4 件合并（平静日），main 头 e3fb2335b 未动（我两张新牌的基点）；#2984 我方评论后暂无维护者回应
+- 我方：#5070/#5053 双 clean 零评审排队（5053 两评论皆我方）；旧 7 牌零动静，5 dirty rebase 与 #3062 ping 仍待用户
+- 新池 12 件：#5056 已配对（5057）；无配对者=**#5069（v0.8.3 跨空间共享 KB 快速问答图片 403，请求路径正是我方 #3069 建的消息级文件代理端点）**——org-share 方向我们修过，跨空间 share 方向疑似残留缺口，S-22/S-24/S-15 档案直接可用；作者 guohonglin 全库仅此一 issue（一次性报告者，无自续风险）；待办：①当前 main 复现（报告者 v0.8.3）②查 share 方向的 KBAccessRead 判定路径③动作需用户拍板
+- 其他观察：#5073（v0.9.0 生成中切会话回来自流空白，产品流回归）、#5078（自托管 Langfuse 无 token 量）、#5058/#5072/#5068（大件 feature 不属快车道）——仅记录
+
+## 2026-11-03 R51 — #5069 深探完成：当前 main 实测不可复现（B 取图 200）；根因收敛至 v0.8.3 特有 share 形态；v0.8.3 副栈重放待用户
+- **复现场景全搭建成功**（真栈编排 8 步）：CreateSystemUser 造 b-user（个人空间 10022，密码 Btest#2026，DB 复制 A 的对话模型行 m-b-chat-0001 过"无模型"坎）→ 建组织 xspace-repro-org（invite ce50d5…，A 为 owner）→ B join → KB 共享 org（share 08521fb7，viewer）→ KB 开 VLM（qwen3.8-max 视觉行 ed4bb23f；**VLM 是 KB 级配置**，PUT 需带 name 必填）→ PIL 生成文字图 probe-image.png 入库（cdea58b0，parse completed）→ B 快速问答命中 image_caption/image_ocr/text 三引用（handle resource://NFDcJhdy… 同现 content+image_info）
+- **实测判定：v0.9.0（e3fb2335b）org-share 形态下 B 经消息文件代理取图 = 200**——resourceAccessibleViaSharedKB 四道门（证据收集/KB 租户匹配/CheckTenantKBPermission viewer/Bindings）全过；与报告者"v0.9.0 未复现"一致
+- **根因收敛**：报错文件（message_files.go/files.go）v0.8.3=v0.9.0 逐字相同（报告者已 diff）→ 行为差异必在 share 行形态或证据数据：CheckTenantKBPermission 要求 share.Organization 非空且源/B 双方均为组织成员——**怀疑报告者的 share 行无组织（旧版分享形态/直连共享）**，检索侧经上下文授权放行而代理侧无此路径
+- **待用户拍板**：v0.8.3 副栈重放（本节点存有 v0.8.3 四镜像；需第二 compose 项目+独立卷+改端口，RAM/磁盘代价约 1G）→ 复现后定夺"v0.9.0 已顺手修复（回评论建议升级，无 PR）"或"现行版仍有缺口（出 PR）"；备选=issue 评论问报告者 share 形态
+- 战场清理待办：xspace 测试件留存（org/share/租户 10021 空壳/10022+模型行/KB 图片文档/VLM 配置）——若决定出 PR 需留作复验，否则可清
+
+## 2026-11-04 R52 — 第 24 轮扫描：安静夜零合并；#5070 CI 四绿；无新可打牌（唯一无主 #5116 属自续型作者）
+- #5070 lint 修复后 CI 四项全过，与 #5053 双 clean 排队零评审；上游 13:00 后零合并，main 头未动（e3fb2335b）
+- 新池 7 件：#5111 MinerU 4.1 断裂**已双 PR 配对**（5113/5121——恰是用户内部 MinerU 适配线同域，情报已转告）；#5110/#5102/#5108 全部即时配对；**唯一无主 #5116**（SYSTEM_AES_KEY 尺寸错误静默禁用静态加密，v0.8.3+main 双验证，crypto.go:19）——但作者 liouxb 为活跃自续型（#5108 当日自配 PR #5119），按 R31 #4313 先例不抢跑，观察
+- 悬而未决三件不变：5 dirty rebase、#3062 ping、#5069 方向（v0.8.3 重放 or 问报告者）
+
+## 2026-11-04 R53/54 — 补记 LeRobot 线（用户并行战线首入册）+ 第 25 轮扫描：上游冻结持续零合并；#5116 如预期自配（5146）
+- **LeRobot 三牌入册**（用户 10-11/12 并行开，huggingface/lerobot，SG 此前无档）：#4924（ACT state-only，Blocking 已答 12 天无复审——ping 点位）、#4925（video backend fail-fast，10-26 后静默 8 天）、#4929（shape 归一化，jinchuntan"测试未钉住修复"质疑挂起）；三张 CI 绿，球均在对方半场
+- **第 25 轮扫描**：上游自 11-03 03:33（e3fb2335b）后**持续零合并超一天**（前周 80+/日的反差，维护者离场迹象）；我方 9 PR 状态不变（2 clean 新+5 dirty+2 clean 旧）；新池仅 2 件且即时配对（5148→5149、5138→5142）；**#5116 如 R52 预判被 liouxb 自配（PR #5146）**——不抢跑决策再次验证
+- 结论：无新可打牌；上游冻结期=维护窗口（rebase 五连仍待批）；三仓在途全景=WeKnora 9 + CubeSandbox 1（CI 绿）+ LeRobot 3（等复审）
+
+## 2026-11-06 R55 — 跨节点受托验证收官：WeKnora v0.9.0 七项缺陷独立验证（B1-B6 REPRODUCED / B7 NOT-REPRODUCED），RESULT.md 已推回 worklog 仓
+- **任务链**：wsl2 经 worklog 仓（vicfei/worklog，SG 首次接入该通道，clone 于 ~/worklog-xnode）委托七项内网发现缺陷的官方源独立验证；SG 用官方 v0.9.0 镜像栈+mineru[api]==2.2.2+自备落盘 mock 完成，RESULT.md+log 条目已推（rebase 一次后 f82cc21）
+- **判定**：B1 live 双向（留空→max_tokens=24576[tools=13 主轮]/设8192→8192）；B2 三重（运行态 FileTypes 含 bmp/tiff 超任务书+端到端 400+直传对照）；B3 终态 failed 无降级（对照内置 19.6ms 成功）；B4 docreader 容器零请求+文案反向指路（加重）；B5 代码级（Input-field.vue:975 固定键+注释错述 localStorage 语义）；B6 200+warn（session_qa_helpers.go:183 实锚）；**B7 NOT-REPRODUCED**（官方默认 ppt/pptx→markitdown/anydoc，fresh 租户空规则+实测走内置）——fork 生产现象为部署侧配置非上游默认
+- **环境实战坑四条**（入 RESULT 复现者笔记）：SSRF_WHITELIST 网段放行（模型调用层也校验）、agent mode 枚举连字符 smart-reasoning（下划线静默降级 2048 预算——差点误判 B1）、smart-reasoning 强制 rerank_model_id、mock 必须回 SSE 流
+- 流程注记：B1 曾因 mode 枚举笔误近误判（2048），三因素排查（tools=0→mode→rerank）后才见 24576——验证环境本身的技术坑会伪装成 NOT-REPRODUCED，"复现者笔记"一节即为此立；issue/PR 组稿权按纪律留 wsl2，RESULT 附英文草稿供其定稿
+
+## 2026-11-06 R56 — 四连发战役当日闭环：B5/B6/B1/B4 各 issue+PR 同日投递（#5208-#5215）
+- **B5（前端 localStorage 用户隔离）**：issue #5208 + PR #5209——复用 preferenceStorage 既有 per-user 命名空间（WeKnora_${userId}_${suffix}，theme/font 同款先例）；双消费者（Input-field + useSkillInstallerModel）接入+legacy 键清理+auth.ts 租户切换同步改；VM fixture 编译真实 preferenceStorage 进测试，11/11 绿+vue-tsc 净
+- **B6（快速问答 complete 补 model_id）**：issue #5210 + PR #5211——管线在 FinalAnswer Done marker 盖 chatManage.ChatModelID 章→handler 捕获→AgentCompleteData.ModelID；两测绿（Done marker 携带+complete 事件透传），全 session handler 套件通过
+- **B1（未知上限 omit wire cap）**：issue #5212 + PR #5213——**素 #2867 设计论证**：内部 24576 预算保留（#2867 防截断动机成立），wire 层新 wireCompletionBudget()：ModelMaxOutputTokens==0→不发字段；**实弹 A/B 表**：未设→ABSENT（原为 24576），8192→8192（原样）——用 golang 容器构建分支二进制+mock 换装法验证；agent 套件全绿（含两个旧测试按新契约重写）
+- **B4（引擎名+上游错透传）**：issue #5214 + PR #5215——docreaderContainerEngines 集合（""/builtin/markitdown 保留原文案）+ parseFailureMessageForEngine（其余引擎点名+上游错）；服务套件全绿
+- 纪律执行：四项各 issue→PR 同日；每项铁律自查零匹配；lint 教训应用（awk>120 行宽预检+_ = c.Error 惯例）；B1/B4 均带 live repro 证据表/日志锚
+- 当前在途牌局：WeKnora 13 PR（旧 9 + 新 4），CubeSandbox #2142（等 v4 决策），LeRobot 3（用户自管）
+
+## 2026-11-09 R57 — 第 26 轮扫描：上游解冻后 21 合并/3 天；我方 13 PR 穿越仍零叫号；新池即时配对持续
+- 大盘：main 头 77ac9d7b5（11-09 05:18），11-06 以来 21 件合并——上游从 11-03 冻结恢复；我方 13 PR 全部 open 零评审零评论（含 11-06 四连发 #5209-#5215 全 CI 绿），穿越解冻后波次仍零叫号
+- 新池 14 件（11-06→11-09）：**配对率 6/8 检查过**（#5296→5301、#5277→5280、#5275→5276、#5294→5299、#5279→5283、#5278→5282）；无主 2 件：**#5297**（CLI model create/update --default 静默 no-op，作者 Bluuok=coco413 同域活跃自续型高概率）+ **#5300**（深色模式 TXT 代码块不可见，纯前端 CSS）
+- 值记：#5277 JSJ189"温 D 漏掉 deleting 态"（幽灵文档族第四件，我方 #3339/#3367/#3493 同族但此为 sweep 维度）已配对；#5294 Neo4j 死锁已配对
+- 结论：无新可打牌（#5297 高概率自续、#5300 前端暗色 CSS 价值低）；13 PR 积压是当前主线——建议将五张 dirty PR 的 rebase 提上日程（main 3 天走 21 件，冲突面持续扩大）
+
+## 2026-11-09 R58 — 上海委托 PR #5335 独立验证完成：双相对照 PASS（Phase A 0 locator / Phase B 全部有 locator）
+- **上海 8899 不可达**（SG 侧连接超时）；自制五件等效 HTML 夹具（headings/table/nested/chrome/long）替代
+- **Phase A（main @26723dca3）**：五件 HTML 文档入库 completed，全部 chunks **source_locators = NULL**——HTML 是唯一无 parse-time 结构块的主流文本格式，引用定位的结构性缺失实锤
+- **Phase B（pr-5335 @7d59a59e9）**：同五件入库 completed，全部 chunks **source_locators 非空**：
+  - headings: section 锚点带 title="Cloud Architecture Guide"/"Compute Layer"（1-based ordinal）
+  - table: 表格行合并为单元、GFM 管道分隔符已归一
+  - nested: 嵌套列表结构保持
+  - chrome: nav/footer 重复 chrome 也产生了 locator（section锚点仍指向正文标题），但 body 段落有独立精确锚点
+  - long: 八段长文每个 h2 章节有独立 section 锚点+title+quote（中文完整保留）
+- 所有 locator 均为 type=section、mapping=exact、带 quote（原文引用）、section ordinal（1-based）、source_hash
+- **双相矩阵：0/5 → 5/5**——后端结构块功能验证 PASS；前端渲染预览+定位 UI 需 UI 镜像重建验证（不在本轮范围）
+- 方法：main/pr-5335 双分支各构建 bookworm 二进制→换装→独立 KB→同五件→DB 层直接检查 chunks.source_locators
+
+## 2026-11-09 R59 — PR #5335 上海原版夹具正式验证：双相 0/9→9/9 PASS（R58 初轮升级为正式）
+- 上海原版五件（sha256 核符 55e500d8…）经 gwpull SSH 通道 scp 直达；上一轮 R58 自制件降级为"初步验证"（方法论教训：有 SSH 通路时应取原版而非自封等效）
+- **Phase A（main @26723dca3）**：五件 9 chunks **全部 source_locators=NULL**——与 R58 初轮结论一致
+- **Phase B（pr-5335 @7d59a59e9）**：五件 9 chunks **全部有 locator**——双相 0/9→9/9
+- **上海点名的三个边界构造全部验证 PASS**：
+  ①噪音页面（nav×2+sidebar×2+footer×2 逐字重复+script/style）：正文段落均有独立 section 锚点（title="关于华信科技"/"发展历程"/"核心能力"），chrome 也产生 locator 但不阻塞正文锚——mapping=exact + title 明确区分
+  ②财务表格（千分位 15,500/12,840 + 全角括号 EPS（元））：quote 中千分位逗号完整保留（`| EPS（元） | 1.82 | 2.42 | 3.07 | 3.79 |`），归一化不破坏数字精度
+  ③长文多节（八章全中文混排）：section ordinal 2-9 完整覆盖八章，中文标题完整（第一章 行业背景与挑战 → 第八章 客户价值总结），第四章出现两次（不同 chunk 含同章不同段落——正确行为）
+- 方法：串行构建双分支二进制（教训修正：R58 并行构建曾因共享挂载卷导致代码混编），独立 KB 各自入库，DB 层直查 chunks.source_locators
+
+## 2026-11-09 R60 — #4069 死因诊断与裁决：lll 一行 167 字符 + dirty 冲突 + 核心问题已被上游 DeepSeek PR #4792 架构覆盖 → 建议关闭
+- **CI 失败原因**：golangci-lint lll 规则——doTestSearch 函数签名改双返回值后那行 **167 字符**（上限 120），只有这一条 lint error，一行折行即可修——与 #5070/#5211 的 lll 同款（第三次犯）
+- **dirty 原因**：该文件在 10-08 之后被 3 个上游 PR 改动（#4792 DeepSeek/#4427/#4304），diff 49+/39-——签名变更（doTestSearch 双返回值）与上游改动碰撞产生 1 处冲突
+- **核心问题是否已被解决**：**部分被 #4792 架构覆盖**——canned query 仍是 "test"（main:446），但 #4792 重构了 provider 注册体系；连通性测试的行为路径已有变化，但中文系供应商用 "test" 返回空的问题**依然存在**
+- **裁决建议**：**关闭 #4069**，以当前 main 为基线重做——变更很小（改一个常量+返回值），但要在 #4792 后的新架构上重写；issue #4068 仍有效（问题未修），可配新 PR
+
+## 2026-11-10 R61 — #4069 放弃裁决 + 会话交接
+- **#4069/#4068 放弃**：博查公开 API 实测搜 "test" 返回 1000 万匹配（test succeeded, results=1），核心前提在当前时点不成立——canned query 改中文的价值仅在豆包/百度单独验证后才有；放弃重做，issue 挂起不关
+- **上下文将满，交接新加坡节点 ZCode 会话**：交接 prompt 存 /home/ubuntu/HANDOFF-sg-session-20261110.md
+
+## 2026-11-10 R62 — 会话续接 + 第 27 轮扫描：**首次双合并里程碑**（#5209/#5215 由 lyingbug 合入 main）；wsl2 经 SG 通道自提 #5337-#5339 补记
+- **双合并**：#5209（localStorage 用户隔离）+ #5215（解析失败引擎名+上游错透传）于 11-09 15:18 UTC 由 lyingbug 合入（同波次 15 件批量合并，main 头现为 cbdcebabf）——13+ PR 零叫号期后首次破冰，四连发 B 系列两员先上岸；vicfei 名下 upstream 合并数 0→2
+- **wsl2 补记**：worklog 拉取发现 wsl2 于 11-09 经 SSH(SG)→SG worktree→push vicfei fork→开 issue/PR **全程无 SG 会话介入**完成 MinerU V1 4.1.3 适配三件套：issue #5337 + PR #5338(B 纯4.1.3)/#5339(A fallback)，CI 5/5 绿 MERGEABLE 等评审——登记册此前无录系正常（非本会话动作）；牌局修正=vicfei open PR 现 14 张（12 活跃 + #4069 已裁决弃 + #5335 沪牌）
+- **剩余 PR 动静**：双端点全查零外部新动静（所有 reviews/comments 均我方旧记录）；mergeable 快照：#5338/#5339/#5335/#5213/#5211/#5070 CLEAN，#4069 CONFLICTING（弃），#4182/#3566/#3251/#3283/#3457/#3062/#5053 UNKNOWN（GitHub 批量合并后重算中，需下轮复查）
+- **#5053 坏评论事故确认**：PR 上两条我方评论（11-02/11-03）正文仅 "@/tmp/draft-pr-comment-5053*.md" 路径无内容——草稿原件本地完好（1786B/1732B：wire 断言补强+真 Cube 集群 PASS 证据），修复=编辑补正文，**对外动作待用户批**
+- **新池 4 件**（≥11-09）：#5329（markdown 相对链接入库归一/映射，SAXEM1997，承接 #5189，**无配对真候选**，与 #5335 引用定位同域）；#5333/#5331（OUAO-FRANK 自引用疑自配）/#5314（lizijing98 自引用疑自配）
+- 结论：双合并验证"四连发直球小修复+全套证据"路线有效；主线仍是 12 活跃牌等评审；待用户决策件不变（5 dirty rebase 更紧迫：#5209/#5215 合并后冲突面又变）
+
+## 2026-11-12 R63 — PR 机会全池探测（280+ open，分页全扫+短名单逐件配对核实）：真无配对收敛至 2.5 张；MinerU 竞争警报
+- **方法**：open issue 全池分页拉全（278+，API 混排 PR 需过滤+分页——首查 27 件的假象教训）→ 域契合短名单 40 件逐件查 timeline PR cross-ref → 疑点读正文+评论
+- **池子动力学定案**：报告者自配对窗口 ~24-48h（OUAO-FRANK 8 件全自带 PR；LuckVd/SAXEM/wzxsdf/lnuxe/yetuge/fxia0018/RyoKusnadi/jianyx1 群狼）；R57 判断修正：#5297（判自续）被 yetuge #5326 拿、#5300（判低价值）被 1zrj #5310 拿、#5069（R50 真机会牌）被 PoisonGodv #5396 拿——小型直球已无捡漏空间，剩余机会=验证重活/硬骨头/feature 大件
+- **真无配对（代码可修）**：①**#5305**（batch reparse 沿用上传时 process_overrides 快照→KB 级启图谱对存量文档无效；ningL32 生产实测 26/26 completed 图谱 0 入队三重验证+PoisonGodv 静态核对；覆盖链已在本地 origin/main 逐行锚定 knowledge_process_config.go:82-84；我栈可验证无需 neo4j——asynq 队列键+日志两路即可）②**#4725**（引用流解码器剥字面 <ref> 文本；errpunk 代码级分析+回归清单；Frank-zhu2000 认领后退赛警示"边缘案例层出不穷需更大重构"；弃置 16 天零竞争；我方 mock 可三分钟复现）③#5436（企微长连接收尾帧静默失败，#3239 盲区；今晨新件报告质量高但完整复现需真实企微环境，我方只能 fake WS 单元级验证——弱 0.5 张）
+- **MinerU 竞争警报**：#5111（lynnqiang 11-04，早我方 #5337 五天）已有两个 open PR——#5121（PoisonGodv 代码修复）+#5113（jianyx1 docs）；wsl2 当时"无人先修确认"只查了 main 合并态、漏查在途竞争 PR——我方 #5338/#5339 现处三 PR 同题竞争+双 issue 重复格局；处置（交叉引用/差异化/撤案）组稿权在 wsl2，待用户
+- 无配对 feature 大件（备查）：#5309 分析中断、#5161 wiki 运维接口、#5157 MCP 会话白名单
+
+## 2026-11-12 R64 — MinerU 四方案硬对比裁决（#5121 vs 我方A/B vs #5113）：#5121 设计与实现双优；我方 A/B 存在文档证实的取消路由缺陷
+- **方法**：四 PR diff 全读 + MinerU 官方 tasks.md（mineru-4.1.0-released 分支）核对协议事实
+- **官方契约关键点**：取消=POST /v1/tasks/{tid}/cancel（文档明言"no public DELETE"）；manifest 可选 sha256sum 启用校验+上传缓存预检；上传=PUT 回执 upload.url+headers（仅 waiting-file 态）；产物=files[].result_url（本地即 /v1/files/...，SaaS 为签名外链，key 只附同源）
+- **裁决**：#5121（PoisonGodv，+734/-19）全契约吻合（sha256/cache-hit/upload-action 语义/result_url 凭据隔离/文档锚定的取消路由）+健康探测选路（capability→版本→保守 Jobs）+ping 用鉴权只读 /v1/usage 且拒一切非200+474 行对抗测试（SSRF 七连/陈旧 action/身份一致性/双路取消）——设计实现双优，唯未声明真机验证；我方 A（#5339）最小增量回退设计成立+真机 4.1.3 实证（6s 全文）但三缺口：①取消调不存在端点 DELETE（超时泄任务）②ping 在 4.1 上 GET /v1/tasks=405（#5111 实测矩阵）非404即真——错误 key 可能误报通③manifest 无 sha256/不认服务器签发 upload url+headers（本地形态可用，SaaS 形态必挂）；我方 B（#5338）除继承 A 三缺口外无回退无探测——4.0.x 直接硬断（issue 报告人正以 4.0.12 为回滚工作态），作上游候选被严格支配；#5113（docs）是诚实过渡件与代码修复互补
+- **教训入册**：wsl2 fakeMinerUV1413 按 A/B 客户端猜测实现 DELETE 路由=循环验证（fake 应照 spec 造不照客户端造）；"无人先修"查重须含在途 PR 双端点（timeline cross-refs）
+- 处置待用户/wsl2：B 建议撤；A 撤或重定位；向 #5111/#5121 交叉引用补真机验证证据为信誉正着
+
+## 【2026-11-14（校时后）：协议合规 + 断点后官方侧变化刷新】
+- **准入 protocol 协同体系**：读 vicfei/protocol COORDINATION.md；本窗口按准则 1 向
+  sessionlog/worklog 各追加两条（a05c8e2 / c641be9，直推 main）；准则 2 跑
+  sync-singapore.sh（fe09ce3，记忆快照含脱敏门降级为 NOTE）；事后确认真实时钟
+  =2026-11-14（GitHub 响应头校时），此前 09-15~17 为本机慢钟读数
+- **官方侧在窗口关闭后的处理**（GitHub 时间线）：
+  · #3367（幽灵文档切片2）09-17 16:55 合并 → **累计 8 合并**
+  · #3150（排序统一）09-21 关闭未合并：lyingbug 称方向值得做，但 #3381 已把
+    knowledge_search.go 改名 search_knowledge.go 并重构 retriever——分支过期；
+    如重启需在新基线上重做（未来候选）
+  · #3176（标题泄漏）09-25 关闭未合并：#3633（09-24 合）的 unwrapTitleQuotes 与
+    标题清理已覆盖同类问题，lyingbug 致谢我方修复 → 记被上游取代并入
+  · #3328（方言修复）早前被第三方直提 0ad08d41 取代，已自关（致谢）
+  · #3342（共享空间图片403）报告者确认升级后修复，闭环
+  · #3296（禁注册登录）**官方指派给 vicfei**：lyingbug 确认我方判断（flag 不 gate
+    login，SearXNG HTML=请求未达 app，端口/反代拓扑问题），并已关闭误修的 #3377；
+    责任=继续向报告者（Jennifer-peng）索要 URL/.env 端口/反代/docker ps 清单
+- **终态**：8 合并（#3069/#3036/#3096/#3104/#3273/#3336/#3339/#3367）+ **3 在审**
+  （#3283 PDF/#3251 豆包/#3062 插件）+ 2 被取代致谢关闭（#3150/#3176）+
+  影响分 #3343（#3280 评论→官方自修）
+- 第 6 棒待办修正：交接 prompt 中"7 合并+6 在审"更新为"8+3"；#3296 跟进入列；
+  #3150 若重启需先 rebase 到 #3381 后基线
+
+## 2026-11-14 R62 — 协议接入 + 本窗口脱漏补记：sessionlog/worklog 双写三批 + 记忆 sync
+- 按 COORDINATION.md（vicfei/protocol，唯一真相源）窗口准则执行：读协议→检查覆盖→补写脱漏→双仓推送→记忆 sync
+- 核实：**#5209（localStorage 用户隔离）与 #5215（引擎名+上游错透传）已于 11-09 15:18Z 被 lyingbug 合并**——四连发两中两在途（#5211/#5213 open）；#5338（wsl2 的 MinerU PR）已被关闭未合并，#5339 仍 open
+- 补记三批（此前只入登记册/部分入 worklog，sessionlog 缺失）：11-06 两项（七项缺陷验证 + 四连发战役）、11-09 一项（#5335 双相验证）、11-10 一项（#4069 裁决）——sessionlog commit fdf251a；worklog commit 0c1581c（与他窗口 13:50 条目冲突已按时间序合并保留双方）
+- 记忆同步已执行（sync-singapore.sh → synced & pushed，含 weknora 项目记忆快照）
+- 协议缺口备忘：本窗口标识 sg-weknora-main(zcode)，此后所有收官任务按双写模板执行
+
+## 2026-11-15 R65 — 协同协议接入 + wsl2 四动作确认 + 在途承诺登记（#5121 真机复验待执行）
+- **protocol 接入**：按 vicfei/protocol COORDINATION.md 执行——WeKnora 根落 AGENTS.md（项目映射，已入 .git/info/exclude 防混入上游分支）；sessionlog/worklog 双写补记 11-10/11-12 三任务；sync-singapore.sh 与 brainvault sync.sh 均已推
+- **wsl2 11-12 四动作确认**（sessionlog wsl2 11-12 + GitHub 双端点核实）：#5339 自曝两缺陷评论（05:48）→ #5338 评论+关闭（B 案下线）→ #5121 真机验证请缨（05:49）→ #5111 补矩阵；战略=自曝换信誉+验证合伙人定位；fork 侧 v2 已按 spec 修 cancel→POST /cancel、ping→/v1/usage、fake 照 spec 造
+- **在途承诺（下窗口必须跟进）**：PoisonGodv 06:54 已接受请缨，指定复验 #5121 commit `7aaf9373` 于真实 MinerU 4.1.3 部署——复验执行方需真机 4.1.3 环境（wsl2 本地容器侧，SG 侧无 4.1.3 服务），结果回帖 #5121；#5339 保持 open 等 #5121 走向（若 #5121 先合则关 A 并致谢）
+- 状态：五对象现状 #5111 open(2 评论)/#5121 open(3)/#5113 open(docs)/#5338 closed/#5339 open(1)；#5305/#4725 机会牌仍未动
+
+## 2026-11-15 R66 — 第 28 轮扫描（3 天复扫）：配对率 21/23 密度再升；#5305 三天零认领仍首推；新增 #5530 深水候选
+- **新件 23（11-13→11-15）配对 21/23**：#5530（JSJ189 极端宽高比图片，见下）与 #5481（外部云 PG18 建表脚本不全，部署支持类，排除）为仅有无配对；群狼密度再升——#5473/#5472 各双 PR 竞争
+- **前候选状态**：#5436 被 icearia0219 #5441 拿走（验证受限判断落空）；**#5305 三天零认领**（仅 PoisonGodv 11-10 静态核对，未做运行时复现、未 claim）——保持首推；#4725 弃置 18 天不变（Frank 退赛后再无动静）
+- **#5530 深水新候选**：imageprep 无几何概念（Limits 只有字节/MIME），1×526 类退化条经 VLM 400 永久失败烧预算归档（生产 129 失败/49 文档）；建议两分处理=退化条入队前跳过+长表切分；与 #5528 同调用点（image_multimodal.go:359）但 burrows99 #5531 只修 Limits 调用不覆盖几何——独立问题成立；风险=JSJ189 件 24h 内被抢概率高
+- MinerU 线无新动静；#5121@7aaf9373 真机复验承诺仍在 wsl2 侧
+- **结论**：可打牌 2.5 张——#5305（首推：零竞争+我方栈可全链验证+修复方向已给）/ #4725（零竞争硬骨头）/ #5530（深但抢手，需当日出手）
+
+## 2026-11-15 R67 — #5305 复现完成（v0.9.0 官方栈）：四场景矩阵全闭环，额外实锤 rebuild-index 同病；证据档入 .context
+- **环境**：weknora-official v0.9.0 补启 neo4j:2025.10.1（.env 备份 .env.bak-20261115-r5305）+ app 重建；tenant 10000 opencode-manual
+- **矩阵**（同栈连续）：A1 批量重建无 overrides → graph 入队 0/neo4j 0（issue 原路径复现）；A2 编辑器 rebuild-index（v0.9.0 handler:3507 固定传 nil）→ 0 入队/neo4j 30→30（UI 承诺路径同病，额外发现）；B1 批量重建带 graph_enabled=true → 入队 2/neo4j 23（唯一变量二分）；B2 启图谱后新上传无 overrides → 入队 1/neo4j 23→30（"仅新文档生效"实证）
+- **根因三重锁定**（v0.9.0 行号）：knowledge.go:3507 nil + knowledge_process.go:2941/2956 nil-keeps-stored + knowledge_process_config.go:93-94 显式 false 覆盖 KB true + post_process.go:210 扇出门控；A1 日志 "entered finalizing (pending_subtasks=1)" 证明 graph 槽从未播种，summary 管线正常（排除环境）
+- **下一步（待用户批）**：按 issue 建议 a/b/c 选型做修复——倾向 a（batch-reparse 无 overrides 时按 KB 当前配置刷新快照）或最小语义修正=reparse 时仅对"未提供 overrides"的 graph/extract 字段取 KB 值；先出设计再编码，issue+PR 同日打包
+- **产物**：/home/ubuntu/WeKnora/.context/r5305-repro-evidence.md；残留 KB 7753a2a8/aa8135a4 与日志 /tmp/r5305-logs-*.txt
+
+## 2026-11-15 R68 — #5305 修复选型裁决：nil→{} 统一（ReparseKnowledge 单点）；{} 语义栈上实证已存在
+- **选型分析六案**：A nil→{} 统一（service 单点）/ B 前端显式传配置 / C 仅文档 / D 稀疏快照重构 / E 字段域刷新（仅 graph/extract）/ F handler 层逐点转换——裁决 **A**
+- **决定性依据**：栈上实验（任务 5b6512b1）同文档 nil→0 入队 vs {}→1 入队+neo4j 39——{} 语义现网已可用，修复=统一非新发明；`ValidateProcessOverrides(&{})` 通过；worker 重读存储快照（post_process.go:144 等 10 处）→ 持久化刷新即传播
+- **A 案要点**：`ReparseKnowledge` 入口 `if processOverrides == nil { processOverrides = &KnowledgeProcessOverrides{} }`——单点覆盖列表批量（KnowledgeBase.vue:514 不传）+timeline 重试（timeline.vue:461 不传）+空 body 单文档 API；显式 overrides（全量/部分）语义不变；单文档 UI 弹窗显式回传快照→per-doc 意图保留；无需迁移，陈旧快照下次重建自愈
+- **已知边缘（PR 须披露）**：图片文档+KB 级 VLM 关+上传时 per-doc VLM 开的窄路径，nil 重建将从"沿用快照静默成功"变为 400 可见错误（与今天显式传 {} 完全同门槛）——可见可行动优于静默错配，写明即可
+- **弃案理由**：B 不修 API/timeline 且 main 编辑器 rebuild 路由缺失（前端 api/knowledge-base/index.ts:166 调用后端无路由——独立回归，另立 issue 素材）；C 不修；D 正确架构但 diff 面过大（前端载荷重设计+存量快照语义）宜后续；E 语义不一致难测试；F 多点易漏且未来 nil 调用方复发
+- 下一步（待用户批）：出 PR——单点修改+单测四件（nil 等价 {}/显式胜出/VLM 门可见错/worker 传播）+双相 E2E 矩阵；issue+PR 同日
+
+## 2026-11-16 R69 — #5305 修复实现与验证闭环：A 案落地（a5b96f069），E2E 三面全过（翻转/钉住/不变）
+- 实现：分支 fix-reparse-nil-refresh（基 main 9b4f792a0），ReparseKnowledge nil→{} 归一 +21/-16；单测四件 163 行；service/handler 包绿+全仓 build 干净+lint 预检净（三次 lll 学费未再犯）；DCO 签名已推 fork
+- E2E：bookworm 容器构建（宿主 glibc 2.38 教训：裸 golang 容器缺 libsqlite3-dev 头文件，补装后 BUILD-OK）换装 v0.9.0 栈——A1'' nil 重建快照 false→{}、入队 0→2、neo4j +25；B1'-inverse 显式 false 仍 0 入队钉住；B2 新上传不变；首轮 A1'/B1' 互踩（5s 间隔删块致 "chunk not found"）定位为测试节奏非缺陷，A1'' 单独验证补齐
+- 栈已复原 v0.9.0 原版（备份 /tmp/WeKnora.stock-app）；KB3 现场留存
+- 待办：PR 文稿+issue 评论稿过稿后提交（Fixes #5305）；附带披露 main 前端调 rebuild-index 而后端路由缺失的独立回归（另立 issue 素材）
+
+## 2026-11-16 R70 — #5305 测试充分性补强：用户质询触发六缺口排查，全部关闭（lint CI 语义 0 issues + 两个 E2E 缺口）
+- 质询响应：诚实列出未覆盖面——①golangci-lint 未本地跑过（三次 lll 死亡史）②单文档 reparse/timeline nil 路径无 E2E ③VLM 边缘只有单测 ④ASR 门无单测 ⑤部分 overrides 替换语义无测试 ⑥chunking/QG 顺带刷新靠推断
+- 关闭记录：①docker golangci-lint v2.12.2 `--new-from-rev=9b4f792a0` 复刻 CI（only-new-issues）= **0 issues**（全包 190 条全为存量噪声）；②单文档空 body reparse：显式 false 钉住后翻转——快照 {}（jsonb typeof=object 实证）、queue_graph=1、neo4j 70→60（DelGraph）→70（重抽取）；③图片文档（74B PNG）per-doc VLM-on 快照 + KB VLM-off：nil 重建 **HTTP 400 "上传图片文件需要设置VLM模型"**，显式 VLM overrides 重建即恢复（accepted/pending）；④⑤新增单测两件（ASR 门 mp3、部分 overrides 整体替换语义）并 amend 进提交（129bba5c4 force-push）；⑥经 ⑤ 的整体替换机制实证（快照是全量替换非合并）
+- 遗留（评估后接受）：URL 型文档 nil 重建未单独 E2E（html 非图/音无门，同机制）；重叠重建的 "graph ignore chunk: chunk not found" 为存量行为非本修复引入
+- 栈已复原 v0.9.0；现场 KB5 11eb1a68 + imgdoc 3b38e05d 留存
+
+## 2026-11-16 R71 — 补交付：MinerU 4.1.3 API 接口文档（用户索要"随服务提供的接口文档"）
+- 事实核对：4.1.3 镜像打包线在 wsl2（harbor 生产镜像+G/D 盘 kit/bundle），SG 无 4.1.3 镜像（docker images 零命中，仅 2.2.2 venv）；worklog 任务夹原无独立接口文档（当时依赖上游文档+现场探活）
+- 补齐：拉 opendatalab/MinerU **mineru-4.1.3-released 精确标签**的 http_api.md（总纲，"Tasks is the single asynchronous parsing API"）+ tasks.md（详规：端点/manifest 字段/tier 解析序/状态机/3600s 链接过期/hash 缓存/错误码枚举），叠加实测锚点（wsl2 生产验收三步+双案 e2e 6s/2s+/v1/usage 命中+#5111 404/405 矩阵）成稿
+- 产物：worklog tasks/2026-11-09-mineru-v1-413-prs/MINERU-4.1.3-API.md（含 FastAPI 自带 /docs+/openapi.json 导出法——服务原生就带接口文档，建议 wsl2 导出后入 G 盘 kit 补第 9 件）
+
+## 2026-11-16 R72 — #5305 修复 PR 投递：**PR #5591**（Fixes #5305）+ issue 复现评论，CI 起跑
+- 投递物：PR #5591（head=vicfei:fix-reparse-nil-refresh@129bba5c4 → Tencent/WeKnora main，基 9b4f792a0 零漂移）；正文含四要素根因链/nil≡{} 统一论证/VLM+ASR 边缘披露/五场景 E2E 矩阵表（含 before-fix 行与图片边缘 400+恢复）；issue #5305 复现+定案评论（nil vs {} 二分叙述）已发（issuecomment-6923840764）
+- 铁律自查：两文稿 grep 零命中；发前双稿已经用户过稿批准（"发吧"）
+- CI 初态：OPEN+MERGEABLE；detect lint modules SUCCESS，Format/vet/test/build、golangci-lint、SCAN 跑动中——按 #5211 经验 lint 是主险，已在本地以 CI 同口径（v2.12.2+--new-from-rev）预跑 0 issues
+- 把握评估已答复用户：原样合并约七成，含评审迭代八成五（风险=语义判断>流程运气；竞争面 7 天零 PR）
+- 后续跟进点：CI 全绿确认；报告者 ningL32 的确认信号；评审若提"字段域刷新"式意见则接受迭代（方案 E 曾评估后弃，可按评审导向复活）
+
+## 2026-11-17 R73 — PR #5591 CI 红灯根因：**"零漂移"误判**（查了 fork 的 main 而非 upstream，实漂 1379 提交）；上游已把 nil=沿用快照钉成测试契约，A 案需转 E 案重做
+- **流程错误（本条核心教训）**：R72 的"main 零漂移"是 `git fetch origin main`（origin=fork，fork main 停在 9b4f792a0）——**查上游漂移必须 fetch upstream remote**。GitHub Actions 测 pull_request 的合并树（对上游当前 main），于是 CI 编译出我分支里不存在的代码
+- **CI 失败解码**：①既有新测试 `TestReparseKnowledgePreservesOrChangesSummaryChoice/reuse_upload_choice`（knowledge_batch_reparse_test.go:142-187）断言 nil 重建后 SummaryEnabled 保持非 nil 的存储值——与 A 案整体刷新直接冲突；②我方三测试报 "knowledge does not belong to its knowledge base"——上游新增 `loadKnowledgeWrite` 归属校验+`access.WithKBTaskWrite` 上下文，测试需适配；③golangci-lint/SCAN/模块探测反而全绿
+- **上游现状**：ReparseKnowledge 重构为 wrapper+内部 reparseKnowledge（tasksDequeued 参数服务 ReplaceKnowledgeFile）+preflightReparseEngine 预检（#5094 方向）；**nil 块原样保留**；KnowledgeProcessOverrides 新增 SummaryEnabled 字段（我基线无此字段）；#5305 仍 open 且 1379 提交中零引用——图谱 bug 未修
+- **裁决方向（待用户批）**：A 案整体刷新与上游新契约冲突 → 转 **E 案字段域刷新**（nil 时仅 graph/extract 按 KB 当前值刷新，summary/chunking/VLM 等选择保留）——此前弃 E 的"语义不一致"理由已被上游自己的字段线（选择类保留）消解；需全量 rebase+测试适配（WithKBTaskWrite+新 mock）+ 重跑 E2E；对外动作（#5591 披露评论或关闭重开）待用户拍板
+- 把握评估作废，重做后重新校准
+
+## 2026-11-17 R74 — #5591 E 案重做收官：**CI 四项全绿** + E2E 选择保留实证；漂移误判修复流程固化
+- 实现：基 upstream/main（7d064bc3a，漂移后正确 remote）重建分支——nil 时仅摘除快照中 graph/extract 两钉（摘除后走既有 validate+persist 路径=与显式请求同校验），summary/chunking/VLM/ASR/question 全保留；测试四件重写（适配上游克隆返回模式+WithKBTaskWrite；require.Same→值断言——克隆行为是上游重构引入）
+- 本地全绿：service 包（唯一例外 TestSkillPythonVerifier=已知宿主环境依赖，CI 绿）+handler+build+golangci-lint --new-from-rev=7d064bc3a 0 issues
+- E2E（上游基二进制换装，迁移至 schema 134 后干净启动）：nil 重建→graph 入队 1/快照钉摘除（graph_enabled+extract_config 消失）/summary_enabled=false 保留/chunking+VLM+ASR 原样/neo4j +10；显式 graph=false→0 入队/钉回/neo4j 80→70（删旧无新抽自洽）
+- 投递态：force-push d5868845e；**CI 四项全 SUCCESS**（含上游 reuse_upload_choice 契约测试与我的四件共存活）；PR 正文已更新为 E 语义；透明说明评论已发（issuecomment-6924418481）；栈已复原 v0.9.0 原版
+- 把握重校准：语义与上游新契约对齐+CI 绿+零竞争——原样合并概率回升至 ~0.75，含评审迭代 ~0.9
+
+## 2026-11-17 R75 — #5591 充分性质询二轮审计：四调用方全分类 + 换文件继承确认 + 发现图片向量姊妹 bug 胚子（后续机会）
+- 用户二轮质询触发系统审计：①**四调用方全枚举分类**——单文档端点（request overrides）/批量消费器（省略即 nil）/handler 直调/**ReplaceKnowledgeFile（knowledge_replace.go:178 传 nil）**；②换文件路径深读：签名不带 overrides、旧快照经 mergeKnowledgeMetadata 存活、nil 走派生分支→**修复对换文件同样生效且语义正确**（原上传早于启图谱的文档换文件后新文件也踩同款 bug，现跟随当前策略）——加分面已补进 PR 正文 v3；③字段分类核清：结构体除 graph/extract 外全为"每文档选择"（注释自证 image_* 为 per-document override），摘除清单无需扩
+- **新发现（未验证，不入 PR）**：UploadConfirmDialog 恒钉 image_vector_enabled（1296 预填→1349 恒发送）→"KB 后开图片向量索引、存量文档 nil 重建不生效"的同款姊妹 bug 胚子——待复现后可另立 issue+PR（下一张牌候选）
+- 残余评估接受项：单文档端点/timeline 在新基二进制上未单独重跑 E2E（与批量共享同一 nil 分支+CI 合并树 handler 测试绿）；重叠重建竞态为存量行为（上轮已评估）
+- PR 正文 v3 已更新（换文件继承句+四调用方审计句）；铁律自查零命中
+
+## 2026-11-17 R76 — #5591 PoisonGodv 正面技术评审 + 三项修正闭环 + 回复/正文 v4 已发：达"评审对话中"态，CI 复绿
+- **评审要点**（COMMENTED，非 approve）：确认两钉摘除=最小正确集（补锚 :144 eff.GraphEnabled&&eff.ExtractConfig.Enabled 门控，我方已在描述引用）；三项可落地——replace.go:91 过时注释/Swagger+代码注释旧契约/fail-fast 边缘披露——前两项 cc3629191 修复推送，第三项入正文 v4；另点出姊妹 PR #4217（快照压实）/#2763（worker 层规则钉清除）时序关系（#2763 若后合建议归拢我方 service 层归一化）与前端跟进方向（重建确认框"应用当前策略"选项）
+- **投递态**：评审回复（逐条回应+表态愿接 #2763 归拢）issuecomment-6940907798 已发；正文 v4（fail-fast 句+调用方审计句+换文件继承句）已更新；cc3629191 CI 四项全绿
+- 把握终校准：正面社区评审+响应完整+CI 绿+零漂移零竞争——原样 ~0.85，含维护者迭代 ~0.95；后续跟进=lyingbug 波次时机、#2763 归拢（本 PR 落地后）、image_vector 姊妹 bug 复现（下张牌）
+
+## 2026-11-17 R77 — image_vector 姊妹 bug 复现实锤（四格矩阵+settle 时序关死）；阿里云多模态嵌入链路新就位
+- **环境**：DashScope key 从栈内密文按 app 自身 AES-256-GCM 方案本地解密复用（SYSTEM_AES_KEY 同源，owner 零脱敏裁定覆盖）→ 建 tongyi-embedding-vision-flash（768d，8e3fadad）；直连真实嵌入先行验证（PNG→768 维 OK）；分支二进制（main+#5591 补丁，不触图片字段=main 原样行为）换装
+- **矩阵**：上传时 UI 同款钉 false→0 向量（caption 正常）；KB 后开+nil 重建→**0 新向量**（settle 90s 复核+nil 窗口 Indexed 日志 0 条+caption 重生成证明源块在——时序误判关死）；新上传无 overrides→1 indexed；显式 true 重建→1 indexed（异步 best-effort，completed 后落）
+- **根因锚**：UploadConfirmDialog:1296/1351 恒钉 + process_config:125-126 显式 false 压 KB true + knowledge_process:4796 payload→image_multimodal:832-836 门关；与 #5305 完全同构，v0.9.0 与 main 皆有该特性
+- 附带观察（未定性）：image_* chunk 行跨重建累积不清理——reparse 清理对图片块语义需单独核实
+- **打法（待用户批）**：独立 issue（证据矩阵+代码锚，与 #5305 互引）；修复二选一——(A) 扩展 #5591 摘钉清单加 ImageVectorEnabled（一行+测试+本次 E2E 已备，评审人已在线上下文中）或 (B) #5591 落地后跟进 PR（评审节奏零风险）；倾向 A
+
+## 2026-11-18 R78 — #5591 评审二轮收尾：PoisonGodv 核验三项修正+E2E 矩阵背书+#2763 归拢正式+1；swagger 生成物尾巴已收
+- 评审二轮（11-17 14:12）：knowledge_replace.go 注释与 fail-fast 披露"checks out"；E2E 矩阵被其静态核验（"line up with the code paths"）；item3 半完成=docs/swagger.yaml 生成物未重生成（CI 不红，礼貌项）——make docs 已跑并推 e15f47c7c（新文案确认在生成物，docs.go gofmt 净）
+- 战略利好：#2763 parser 钉归拢我方获 +1——落地后的跟进 PR 有社区背书；与姊妹 bug 的 image_vector 钉摘除同住一处代码，未来可一炉
+- 姊妹 bug：遵用户指令 issue 挂起，等 #5591 状态变化
+- 待办：回复稿（docs 重生成确认+谢 +1）已备待批；监控 CI（docs-only 低险）
+- R78 补记：回复已发（issuecomment-6970553973，用户批准）——docs 重生成确认+谢 +1+接 #2763 承诺；#5591 对话闭环，进入纯等评审/合并状态
+
+## 2026-11-19 R79 — 第 29 轮扫描（狼群无差别收割）+ #5591 rebase 事件闭环（--theirs 语义反噬教训）
+- **池面**：11-15→11-18 新件 35，含强域候选 20 件**全部有 PR 且多数当天被抢**（#5662 三 PR 竞争、#5617/#5589 双 PR）；新工作狼 lnuxe/tsumon 加入，PoisonGodv 也在收割（#5651 跨空间泄露已被其 #5668 拿走）；feature 类亦被报告者自配对——**唯一已知真无配对可修件仍是 #4725**（弃置 24 天），另三件大 feature（#5610 folder_path/#5626 表格分析/#5618 平台默认 MCP）不属我方证据修复线
+- **#5591 rebase 事件**：上游 3 天 18 提交致 CONFLICTING——其中含两个 reparse 相关修复落地（#5024 可检索性保持+资源交换守卫，与我们的归一块无冲突共存）+ **#5639 文档体系重构**（docs.go 改 110 行 embed 方案+新增 sync/contract 治理测试+CI 门禁 #5636）；rebase 冲突解决时 `git checkout --theirs` 在 rebase 语义=正在重放的自己提交（旧式 44k 生成物覆盖上游新方案）致双 CI 红灯——修复=恢复上游 docs 全套+新流程 make docs（swagger-gen 脚本）再生成，diff 收敛至 json/yaml 各 2 行文案；**4dbf6e2f6 后 CI 六项全绿回 MERGEABLE**
+- **教训入册**：rebase 冲突取上游侧必须 `git checkout upstream/main -- <path>`（禁 --theirs/--ours 心算）；上游换生成流程后本地工具链要跟着换（swag init 时代已终结）
+- 状态：#5591 等评审/合并；姊妹 bug issue 挂起；#2763 归拢待落地后接手
+
+## 2026-11-20 R80 — 第 30 轮扫描（#5716 唯一缺口）+ #5716 当日攻克：批量守卫+独立预算+可见性，E2E 1:1 对账，lint 0 issues，分支 dcb832ac6 待发
+- **扫描**：新池 8 件 7 件即配对（CVE 双抢/狼群+2）；唯 #5716 无 PR（用户令攻克）；#5591 六绿 MERGEABLE 健康等审；上游漂 12 提交未冲突
+- **实现**（fix-wiki-finalize-batch@upstream 53ce747b5）：①新可选能力接口 TaskPendingOpsBatchGuard + 仓储 EnqueueBatchIfKnowledgeBaseActive（整批单事务：一次 SHARE 锁 KB+租户存活检查+CreateInBatches 500/批；同租户同 KB 防御校验；语义=N 次单行守卫）②enqueueFinalize 先建全量 ops 走批量路径（无能力回退逐行），返回 (enqueued, failed)③独立派生预算 30s+50ms/行 上限 10m④stats 增 finalize(enqueued=N,failed=M)，部分丢失降级 success_partial；范围排除 issue 的 D 项（rearm 盲区）与 60 分钟超时路径（PR 文稿明示留待独立处理）
+- **验证**：单测 10 件（仓储四路径+服务批量/全败/部分/回退+预算缩放）全绿；三包+全仓 build 绿；golangci-lint v2.12.2 --new-from-rev CI 同口径 **0 issues**（途中修两条：测试 149 字符拆行、QF1008 tx.Dialector.Name→tx.Name）；E2E（分支二进制换装）：wiki KB 5 文档一批→17 页→**finalize(enqueued=22,failed=0)**→防抖任务 rows=22 affected_slugs=17 严格对账→pending 归零+index_rebuilt=true
+- **环境注记**：golangci 容器方案在高载共享节点不可行（59 分钟后被 Killed，load 峰值 34）——已改宿主机安装 v2.12.2（热缓存分钟级，长期复用）；WeKnora-app 瞬时 unhealthy 为负载抖动自愈
+- 待办：PR+issue 评论稿已备（铁律自查净）待用户批；栈已复原
+- R80 补记：充分性质询三巡——补 1200 行跨块测试（原测试只 3 行未过 CreateInBatches 500 边界，已闭，4649b17f4 lint 0 issues）；接受披露项=E2E 失败路径仅单测（故障注入在共享栈不可行）/千行级 E2E 以机制无关+分块测试+报告人生产数据（1005 行 20 分钟排空）三角支撑/Lite 模式（改动模式无关）/并发（SHARE 锁语义与单行守卫同构）
+
+## 2026-11-20 R81 — #5728 被超越关闭 + 用户追责三次同族事故：教训从叙事升级为机械闸门
+- **事故三连复盘（同族=承诺时刻依据陈旧状态决策）**：R72 fork main 误当 upstream（#5591 重做半日）→ R79 rebase --theirs 反噬（双 CI 红）→ R81 陈旧 remote-tracking 引用盲建分支（#5721 14:54 已合而我 17:30 后不知，全天实现+验证沉没，#5728 DOA）。共性：每次都写了教训入册，但都是"上一变种的补丁"而非"类级不变式"，且从机制化闸门
+- **机制化落位（本次起永久生效）**：①`.context/preflight-upstream.sh` 承诺点预检脚本（现场 fetch+漂移/文件重叠+issue 竞争态三合一，⚠️ 即停，exit 2）——对 #5728 场景演示：开工前即可亮出 issue CLOSED+竞争 PR+8 提交漂移+四文件重叠全部四个致命事实；②AGENTS.md 边界令④注入（每个未来窗口强制继承）；③跨会话记忆 commitment-point-preflight（user 级）；④检点时机=生命周期不变式（建分支/push/开PR/开工四点），扫描数据保质期按 2h 计
+- **#5728 处置**：关闭说明稿已备待用户批（体面承认竞速失败+附我方 E2E 对账数据）；不另发 issue 更正（PR 关闭事件自动入 issue 时间线）
+- 沉没成本记账：约 1 个工作日实现+验证+2 轮 CI；可回收=wiki E2E 基建与验收方法
+- R81 补记（20:50）：机制三件套终态=脚本（.context/preflight-upstream.sh）+AGENTS.md ④+跨会话记忆，**再加第四层 git pre-push 钩子**（.git/hooks/pre-push：fetch 失败或与上游新提交文件重叠即 exit 1，--no-verify 为有意识绕出口）——当前必冲突分支实测被拦；#5728 已带说明关闭（CLOSED）；对方 #5721 完成度评估入册：架构与我方独立趋同（批量守卫/独立预算/回退/失败计数四要素一致，预算公式 5s/百行封顶 5m vs 我方 50ms/行封顶 10m），其优势项=①D 项 rearm 补扫（我方明示scope-out）②**失败语义更强：finalize 持久化失败→保留源文档下批重试（自愈）vs 我方可见上报（观察）**——此为真实设计差距，认③198 行持久化测试；我方占优项=混合 KB 防御校验/1200 行跨块测试/真机 E2E 1:1 对账；**"GLM 不够好"裁定：证据不支持**——设计趋同说明能力对等，差距来源=scope 策略（小 PR 教义的自主选择）+起步时间（对方早半日）+我方流程失误（三次陈旧状态），非推理能力瓶颈
+
+## 2026-11-20 R82 — 教义修订：从"小 PR 换评审速度"到"完整度拼首投"（狼群纪元的新竞争变量）
+- **论据（本仓实测）**：①评审带宽不再是瓶颈——#5721（+411/-81 全菜单+D 项+自愈语义）当日开当日合；维护者合并是快速波次制②稀缺资源已换成"无配对窗口"——R79 实测 20/20 候选当天被配对、CVE 双抢数小时、窗口保质期数小时③带修复菜单的 issue（A/B/C/D 型）上，部分范围=必输：完整方案对维护者零后续成本，#5591 小而精仍排队 4 天+反证"小=快合"不再成立
+- **修订后教义**：①无配对高价值件**发现即攻**（扫描到开工的时延是 #5728 败因组成，半日起步差=判输）②**菜单型 issue 默认全菜单一 PR**（同子系统内的 D 项不豁免；只有真跨子系统才拆）③小而快仍是单缺陷件（任何人都写得出的那类）的正确形态——但"小"的意义从"省评审"变为"抢首投"④深度硬骨头（#4725 类）不受影响，零竞争，深度即壁垒
+- **本质**：小 diff 作为代码卫生保留；"范围最小化"作为竞争策略废止——竞争已从评审注意力转为提交竞速，竞速中完整度 beats 极简
+- 落位：AGENTS.md 边界令⑤ + 跨会话记忆 submission-race-regime
+- R82 补记：用户指令"保持教义与时俱进"→ 元规则入记忆：每轮扫描顺带校验教义三指标（窗口时长/合并速度/狼群密度），冲突即修订；引用竞争情报前必取现值。#4725 现值复核：OPEN、零竞争 PR、最后动态仍为 Frank 退赛（10-27）——25 天孤儿结论持续成立
+
+## 2026-11-20 R83 — 跨仓 PR 状态巡检（CubeSandbox+LeRobot）：**#2142 有 5 天未响应的维护者行动请求（v0.8.1 收录意向+CONFLICTING）**；LeRobot 三张全在对方半场
+- **CubeSandbox #2142**（egress 一键脚本）：OPEN **CONFLICTING**；时间线——11-09 fslongjin CHANGES_REQUESTED→11-10/11-12 我方三轮响应（阻塞项+应修+rebase 8ca7ed6e+squash 186dc111+CubeEgress 侧撤出转 #2214）→#2214 已 MERGED（11-10）→**11-16 chenhengqi 两条行内意见（README:44 "unnecessary" + 停脚本删 cube-proxy-iptables-init.sh 引用）+ 明言"想收进 v0.8.1"**→我方 11-12 后零响应（交接所记"等 v4 决策"已被实际事件超越——chenhengqi 的小修意见就是活线程）。**行动窗口：v0.8.1 发布期=明确合并意向，两条小修+rebase 即可冲**
+- **LeRobot 三张**（huggingface/lerobot）：全 OPEN MERGEABLE 0 approval；评审意见均已修（10-22/11-11/11-12 我方确认）；**堵点=首贡工作流门禁待 pkooij 批准**（11-03、11-11 两轮 ping 零回应）；外部沉默时长=#4924 自 10-16（35 天）/#4925 自 10-20/#4929 自 10-27；无我方未响应项
+- 待用户决策：①#2142 由谁执行两条小修+rebase（本节点可做，cubesandbox-relay 克隆在位）②LeRobot 升级路径（换人 ping——活跃评审者 ravediamond，或 HF Discord 渠道）
+- R83 补记（21:55 深查）：#2142 四维全景——①CONFLICTING②**checks 双 fail**（review job=仓方 Claude action is_error:true + SCAN fail，11-20 12:32 重跑；疑冲突态所致，rebase 后须复验，SCAN 若续红单独排查）③**3 条未决线程**（chenhengqi×2 + bot×1，总 32 线程）④fslongjin CHANGES_REQUESTED（11-09）未清；更正：#2214 作者是 Umupa 非我方（我方撤位让贤）；任务书已补四点推送
+
+## 2026-11-22 R84 — dsh-research 双语化收官 + 会话交接
+- 6 份手写文档全部生成 zh-CN 版（lineage+v4-deep-dive / kernel-runtime-and-superagent / notes / architecture-and-loading / events-and-services / upstream-docs-bridge）；generated dump 保持英文（可再生）；README 改双语表格索引；a84ae40
+- 本会话（sg-weknora-cont 窗口）跨 5 天的完整轨迹见登记册 R62-R84；交接 prompt 已交付用户
+
+## 2026-11-22 R85 — 新会话开场全量巡检 + 第 31 轮扫描：**#2142 SCAN 失败=我方 PR 独有（一手鉴别）**；狼群密度再证（新件 24h 内 3/3 配对）；无新攻目标
+- **#5591**：OPEN MERGEABLE，最后动静仍为 11-18 PoisonGodv 核验评论——静默 4 天；#5305 零第三方竞争修复；上游 11-21 漂移未致冲突
+- **#2142**（wsl2 已执行任务书）：11-20 12:31 修复提交（wait cube-dev bounded+retried）+12:32 rebase 后 MERGEABLE +12:50 ping fslongjin；11-21 09:16 应答 chenhengqi 两条行内意见。**checks 鉴别（一手）**：①`review` job=全仓噪音——最近 5 个已合并 PR 全部同样 fail（仓方 Claude action 问题，合并不阻）②`GITHUB_OPENSOURCE_SCAN_PIPELINE`=**我方独有 fail**——6 个其他 open PR + merged PR 全 pass，失败 run 在当前 head 1e7c797e（11-20 12:32，rebase 后新跑，"冲突态所致"假设被否）；annotations 空、details_url 指内部 codecc.woa.com 外部不可见；已扫 diff 无内网 IP/内部域名/秘钥模式（10.0.0.x 均为 env.example 文档占位）；结构性嫌疑=PR 触碰 .github/workflows/（同类 PR 少见，供应链扫描器典型盯防对象）但无证据；squash 过历史无从对比是否曾有绿。未决线程 3 条（chenhengqi/cubesandboxbot/fslongjin）全在对方半场
+- **第 31 轮扫描（11-20 后新件）**：#5736 SSRF 白名单不生效→#5737（xixi-box）当日配对；#5733 题目前导数字丢失→#5734（报告人自配对）；#5742 QCC MCP 卡片→#5744（报告人自配对）——**3/3 在 24h 内配对**。教义三指标：合并速度 12 连 merge 全部 0-2 天（多当日）/狼群密度 3/3@24h/窗口保质期 <1 天——教义无需修订。**唯一真无配对可修件仍是 #4725**（现值复核：OPEN、26 天孤儿、唯一竞品 #5727 为撤回者本人）→ 深水线价值随时间单调上升
+- 其余在途：#5070/#5053/#5213/#3457/#3062 双端点零动静（最近外部分别为 null/11-03/null/09-27/null）
+- 待用户决策：①#5591 是否礼貌 ping（4 天静默 vs 周边当日合速度的离群）②#2142 是否在线程内问维护者 SCAN 失败详情（唯一能看见 codecc 内部详情的人）③#4725 深水件是否开攻
+
+## 2026-11-22 R86 — dsh-research 定位扩展（owner ruling）：四类收录 + 中文第一语言，重构已推送
+- **新 ruling**：收录面从 DeepSeek 双线扩为四线——①DSH internals ②DeepSeek 系模型笔记 ③**Qwen 系模型剖析**（新增，规划中→docs/qwen-models/）④**vLLM 框架剖析**（新增，规划中→docs/vllm-internals/）；**语言政策翻转：中文为第一语言**（仓库主要供本人阅读）——中文版=权威版，英文版=参考存档，新文档直接中文撰写，generated dumps 保持英文（可再生）
+- **落地**（089db58 已推）：README.md 重写为中文主体+Charter v2（四类）；ROADMAP 中文化+新增 M2（Qwen 谱系：Qwen2.5/Qwen3/QwQ/Qwen-Max/VL，同口径能力/定价/路由/怪癖）与 M3（vLLM：架构分层/调度器/continuous batching/PagedAttention/KV/量化/部署）；README.zh-CN.md 删除（与中文主体 README 重复）；英文 6 份保留未删（如需清场待令）；GitHub 描述与 topics（deepseek/qwen/vllm/research-notes）同步
+- 本地克隆重建于 /home/ubuntu/dsh-research（上会话未留存）
+
+## 2026-11-22 R87 — dsh-research 转私有（owner 指令）+ 舰队并发写入观测
+- 仓可见性 public→private（gh 确认 PRIVATE）；README"本仓公开"表述同步修正（e97f9ff）
+- 并发观测：push 撞上另一窗口新提交 48fe994（ctx.tools.register 契约手册，live-verified 7 rules）——COORDINATION 准则 5 的 rebase 纪律首秀即兜住，无冲突落位
+- 记忆 dsh-research-scope-chinese-first 同步更新（公开→私有）
+
+## 2026-11-23 R88 — #2142 深度状态分析（用户点名）：线程账本逐条裁定——我方账面全清，球在维护者半场
+- **表面**：OPEN MERGEABLE，head 1e7c797e 自 11-20 未动；维护者自 11-16 chenhengqi 意见后 7 天零动作（我方 11-20/21 已全部响应）；reviewDecision 仍 CHANGES_REQUESTED（fslongjin 11-09，11-20 12:50 已 ping，mention 事件确认触达）；v0.8.1 未发布（最新 v0.8.0=11-12）——收录窗口仍开
+- **线程账本裁定（29 未决）**：25 条 outdated=v4 重写已覆盖（含 bot 深度发现串与 chenhengqi 两条 11-16 意见）；chenhengqi 活线程（无限等 cube-dev）=唯一真人类门，11-21 已答等复看；**bot 两条 11-07 活线程裁定为已失效**——三点指摘（detect-changes 无 case 臂/add_all_components 漏/无 Make 目标）在现 head 全部补齐（workflow L331 case 臂、L163 all-components、Makefile L592 cubeegress-test），线程未转 outdated 仅因锚行（paths 过滤两行）未被触碰；且本 PR 改 Makefile+workflow→触发 add_all_components→cubeegress 测试确实会在 CI 跑
+- **checks**：review job 红=全仓噪音（5 个已合并 PR 同红）；SCAN 红=我方独有悬案（codecc 内部不可见，diff 自查无泄露模式）——需维护者视线归因
+- 待用户决策：A 线程问 SCAN 详情（可顺带 v0.8.1 提点）/ B 无为等 chenhengqi / C bot 活线程下补一句已修澄清（防复看者误读）
+
+## 2026-11-23 R89 — #2142 僵尸评审裁定（用户转发一条"回复"）：批判的是 v4 已抛弃的 .path/trampoline 设计，对现 head 三点全失效
+- 出处：用户引文（"Thanks for addressing the deferred-install gap... path-based mechanism is safe to merge yet"）不在 PR 任何现行 API 面（issue comments/review bodies/行内评论/线程回复/check 输出+annotations/job 日志全端点 grep 无果）——内容与 cubesandboxbot 11-07 评审线程逐点吻合（sysfs 无 inotify/oneshot 重触发到限速/.path 不入卸载记账），用户所见应为该组过时评审的汇总视图（或已删除评论的通知残留）
+- **裁定**：现 head 1e7c797e 无 .path 文件——service=Type=oneshot+RemainAfterExit，等待在 start wrapper 内（1s 轮询+300s 硬限+显式超时失败），重试在 wrapper（INIT_RETRIES=3），刻意不用 Restart=（注释：systemd<244 加载期拒绝）——引文三点（sysfs 不触发/trampoline 重启循环/.path 卸载缺口）对现设计全部 moot；"改 reconciler"建议=fslongjin 11-06 提过、11-09 自撤（"oneshot shape is the right call"）、chenhengqi 11-16 背书等待方案——v4 即其合成
+- 附带核查：卸载记账安全（uninstall.sh glob cube-sandbox-*.service 覆盖新单元）；引文测试要求部分已被 test_egress_net_start/stop.sh 覆盖（repeated-trigger 对现设计 N/A）
+- 结论：无新增我方行动项；真门仍=chenhengqi 复看
+
+## 2026-11-25 R90 — 第 32 轮扫描（跨 3 天增量）：12/12 新件 24h 内配对满格狼群；#4725 仍唯一孤儿（29 天）；无新攻目标；钟源修正入册
+- **钟源事故修正（本条前奏）**：实钟=11-25 09:19 CST（会话跨 3 天，注入"今日=11-22"过期未被察觉，R88/R89 实写于 11-23）——已机械修正三仓（sessionlog/worklog 条目迁 11-23 文件+更正戳、登记册 R88/R89 日期标签），修正注记入 11-23 文件
+- **扫描（11-22→11-25 新件 17 件 #5807-#5916）**：抽查 12 件 bug 类**全部 24h 内配对**，多件小时级（#5916 当日）；#5830（wiki reduce slug 锁超时整篇重跑）双 PR 竞争（#5846 vs #5860，同日开、均 MERGEABLE 零评审——未决局，第三方进=低 EV 观望）
+- **#4725 现值**：OPEN、29 天孤儿、唯一 cross-ref 仍=撤回者本人 #4727——深水线价值继续单调上升，**当前唯一可攻件**
+- **三指标校验**：合并速度（11-22 批 8 件次日合、11-24 批 3 件当日合）/密度 12/12@24h/窗口保质期 <1 天——教义成立无需修订
+- **我方在途**：#5591 仍 MERGEABLE OPEN（11-18 后 7 天静默）；#5070/#5053/#5213/#3457/#3062 零动静
+- 待用户决策：#4725 是否开攻（开攻前跑 preflight）/#5591 是否 ping（7 天了）
+
+## 2026-11-25 R91 — open PR 全池缺陷探测（用户点名）：狼群体制下"缺陷件占热件"机会近乎不存在；两处堆积局+#5835 反转；SCAN/audit 双门禁情报
+- **池貌**：open PR ≥400（5 月坟场带 100+、9-11 月带 100+、11 月新鲜带 200+）；**纠错**：先前"11-16~21 全合并"是 GraphQL first:100 分页假象（ASC=最老100/DESC=最新100，中间层从未被查），实际 5591-5807 有 ~80 张悬置 3-9 天
+- **#5617 三重堆积**（source_locators 缺失=citation 线，高质量 issue OPEN 13 天）：#5619（+281，8 天零动+零 CI）、#5621（tsumon，+90，8 天零动+CI CANCELLED）、**#5835 反转**（+352 活跃领跑——评审发现已修、引擎失败实为 anydoc cargo audit 卡 base 的 zip 9.0.4 CVE（RUSTSEC-2026-0548），非作者代码缺陷）——进场前提=#5835 被 audit 门卡死（观察窗 48h），否则勿进
+- **#4310 双 PR 堆积**（扫描件附件不进 VLM/OCR 链路，OPEN 40 天）：#4378（CI FAILURE+40 天休眠）+ #5511（fxia0018，绿 CI 但 11 天未动、作者多线活跃）——EV 中等，进场前需验 fxia0018 意图
+- **新鲜带健康度**：11-23/24 批 ~70 张仅 4 张 CI 红——#5903/#5839=SCAN 卡（好 PR 非缺陷）、#5866=vitest 端口占用 flaky（非缺陷）、#5835=audit（见上）；无一处 CHANGES_REQUESTED——**缺陷件在当日合并体制下无生存空间**
+- **门禁情报（我方投递预判用）**：①CodeCC SCAN=事实合并门（近期合并件全 pass；#5903/#5839 被卡，触发条件未明）②anydoc cargo audit 在 docparser 路径触发，base 带 zip CVE 债——改动入 docparser/ 路径需预判
+- **结论**：本池"更高质量 PR 获胜"的真实形态=①门禁卡局+作者弃疗的接盘窗口②堆积局中伤员盘观察。古典"烂 PR 占坑"机会为零
+
+## 2026-11-25 R92 — v0.9.1 五特性实测（用户点名）：节点切版+补完扩展目录升级；三组可攻 PR 菜单（保险库/图片查询/语音）上游零认领；#4899 不投第三个
+- **⚠ 节点现状（18:12 CST 三相实测，本节点做检索测试的窗口务必先知悉）**：关键词检索在本节点全部 21 个在用 KB 上失败（#4899）——默认混合检索 200 但静默退化为纯向量，纯关键词 `500 code=1007`（PG 原文 `Unsupported query shape`）；变通=给该 KB 设 `question_generation_config={"enabled":true}`（实测有效：纯关键词 500→200/5 命中；打开后该库后续入库会走 LLM 生成问题）；**未对任何 KB 应用，是否全节点应用待用户裁定**。切版前是否也如此未验证
+- 节点：15:04 CST 切 v0.9.1（迁移 134→137）；**数据卷扩展目录残留 pg_search 0.22.2 / vector 0.8.1**（迁移 000099/000115 一次性、旧镜像期已记账不重跑，官方文档明示须手工）→ 17:28–17:29 按文档停应用→pg_dumpall→三库（paradedb/template1/WeKnora）ALTER EXTENSION→验证→起应用，停机 77 秒；备份 `~/weknora-backup-20261125-1728-pre-ext-upgrade.sql`（含密钥材料，勿打印）
+- **IM9 收口 = 上游 #4899**（10-30 开，bug+needs-triage，无 assignee）：根因=pg_search 遇列对列 qual 放弃 Custom Scan 退化为 Index Scan，`paradedb.score()` 占位函数被常规执行器求值而 panic（返回 ≥1 行必炸）；触发点=#4096 的生成问题排除谓词，配置为关的文档 KB 全中招；#4908/#5611 两个正确 PR 排队数周——**不投第三个**（瓶颈是分诊不是 PR 质量）；`starts_with` 修法本节点验证等价
+- **可攻菜单（收官一手复核 + main@71c32af927 逐项未修 + 17:47 查重零认领，保质至 19:47）**：A 保险库加固（V1 删除后密文留存 `repository/credential_vault.go:106-112` + V2 空用户名 + V4 尾随 JSON）> B 图片查询加固 6 项（IM1 纯图片触发空查询重排=白调模型且厂商报错入 meta／IM2 多库静默丢库而单库 500／IM5 请求级错误归 500／IM5b 声明 octet-stream 被拒而裸 base64 放行／IM4 图片+关向量 200 空成功／IM11 纯空白查询）> C 语音错误分类（VC1 智能体 `asr_model_id` 零校验=同字段三入口唯一漏网／VC3 转写失败一律 503）
+- **复核修正（摘要结论不可直接入档）**：撤销 IM12（余弦阈值 2.0 本就合法）、撤销 IM10（日志格式化器自带截断）、IM5b 改写为"门禁与嗅探脱节"；WS1（wiki-start 任务 ID 与 asynq 归档记录碰撞）/DD1（桌面槽位竞争）仅代码推断未复现
+- 门禁：preflight 对工作区当前分支 `fix-wiki-finalize-batch` 报 ⚠️（落后上游 42 提交+4 文件重叠 wiki_ingest*/task_queue*）——该分支任何 push/开 PR 前必须 rebase 评估；新 PR 从最新 main 另起分支或 worktree
+- 环境：浏览器自动化后端不可用（界面行为全部记未测）；并行后台子代理撞 [1302] 限流只能串行；节点到 DashScope 跨境链路慢
+- 清理：测试账号停用+令牌/成员/空租户/会话/保险库行全清、/tmp 大文件删；保留 `v091-*` 8 个 KB、`v091-voice-agent`、ASR 模型行（节点唯一 ASR）供 owner 亲手试；**附带观察**：栈内 5 个无法归属的自助注册账号（CST 11-02~11-20：`zz59422x7723`／`zzwf5927cf@example.com`／`zzwkiknvtf`／`zzwk91441izazv`／`wkn73rdug3`，工作区 10020、10023–10026），用量全为零，其一注册后探测过系统管理接口（被拦），本机全文检索无创建痕迹；`registration_mode=self_serve`（配置文件无键、库无行、旧变量 `DISABLE_REGISTRATION=false` → 落到硬编码默认）且 80/8080 绑 0.0.0.0，未处理待裁定（18:00 CST 订正：首版写的是 UTC 日期、两处用户名漏字母）
+- 待用户决策：A/B/C 是否开攻（开攻前重查重+preflight）；是否关闭公开注册；保留的测试数据是否删除
+
+## 2026-12-02 R93 — 第 33 轮扫描（跨 7 天增量 11-25→12-02）：三线剧变（#4725 被攻/#6297 侵入姊妹 bug 子系统/R92-C 菜单 VC1 已修）+ 九件无配对候选分层；#5591 13 天静默 348 漂移仍唯一活修
+- 池面：新件 ~90（#5917→#6333），狼群工业化——**报告人自配对成主流**（shunxinyi-ljs issue+PR 同分钟开 4 组、OUAO-FRANK/Yuaneen 同款）；合并速度 40/40 全部 0-1 天（12-01 批当日合）——教义三指标成立无需修订；#4899 家族现第三修 #6326（keep || out，shunxinyi-ljs 12-02）佐证"不投第三个"仍对
+- **#4725 深水线关闭**：laoyyu 11-28 开 #6158（fix(citations): markdown code 内字面 ref 不展开，+254/-46，MERGEABLE，含 race 测试，"Fixes #4725"）——4 天未合但健康；进堆积局=低 EV，弃攻（laoyyu 同期还认领 #6081 U+200C/200D，专啃孤儿件的新狼）
+- **姊妹 bug 判定（#6297 深查 diff）**：xixi-box 12-01 #6297 修 #6288（KB 关多模态被存量 overrides 压过→429 风暴），新增 skipMultimodal 闸=仅"KB 关+nil overrides→跳过"单向；我方"KB 后开+nil/explicit-false 重建不生效"的反向派生**未被修复，机会存活**；但其改 UploadConfirmDialog.vue reparse hunk + reparseKnowledge 注释块（#5591 改写过的同 hunks）→ ①姊妹 bug 修复须等 #6297 合后再分支避撞 ②#5591 在其合后必有一次文字冲突 rebase
+- **#5591 现值**：OPEN、六项 CI 全绿（含 SCAN）、mergeable=UNKNOWN（漂移未重算）、11-19 起静默 13 天、落后 upstream/main **348 提交**（tip 975b10c3d 12-01 21:35 +0800）；#5305 仍 OPEN 零第三方修复=我方仍唯一活修——活但陈旧，选项=礼貌 ping/主动 rebase/继续等（待用户裁定）
+- **R92 A/B/C 菜单 main 复核**：A 活（#5966 开+零评论，vault Delete 锚 internal/application/repository/credential_vault.go:106 未变）；B 活（#5984 开+零评论；chat_pipeline/search_image_error_test.go 系 11-02 #4921 存量非新加固）；C 半死——**VC1 已在 main 落地**（custom_agent.go:1136-1145 asr_model_id 三段校验+custom_agent_asr_test.go），仅剩 VC3 待查；查重=开放+关闭 PR 正文引用对 #5966/#5984 全零命中
+- **无配对候选（9 件全部 5-7 天零 PR、零 closed 失败竞品=过期狼窗口的真实无主件）分层**：T1=**FAQ 三连 #5957/#5958/#5959**（同子系统三 bug 一 PR=全菜单形态；报告人 juemimgcd 证据极扎实：配额注入复现/separate 索引模式/嵌入离线对照）+ **#6077**（GBK txt 预览乱码：接口声明 utf-8 返回 GBK 原始字节，报告人给齐 curl 复现+双解码对照+修法菜单，服务端 decodeText 复用解析链兜底=正解，影响面 476/1659）+ **#6083**（wiki 删源文档→635 单源页级联删→1267 断链→AutoFix 永久压平，数据损失级；我方 wiki 主场但需级联策略设计决策，评审风险最高）；T2=#6095（automation scheduler panic：closeAbandonedMessage 用 scheduler ctx 缺 TenantIDContextKey）/#6101（Redis stream TTL 过期+continuation offset 跳终态事件）/#6060（agent_prompts 身份列 VARCHAR(64) 装不下 93 字符 embed_session 身份，五表同患，报告人已给加列方案）/#5997（增量同步终持久化重试把已入库计数清零）；T3=CLI 小件 #6015/#6002（人人可写级，弃）
+- 保质期：取数 12-02 13:53–13:59 CST，按 2h 计至 ~16:00；开攻前必重跑 preflight+查重
+- 待用户决策：攻击目标排序（倾向 #6077 证据最全最快 > FAQ 三连_bundle > #6083 需设计讨论）；#5591 三选一（ping/rebase/等）；姊妹 bug 挂起至 #6297 落地
+
+## 2026-12-02 R94 — R93 勘误（扫描方法论事故）+ 预检闸门两连拦（#6077/FAQ 弃攻）+ 失联牌回收：我方在途实为三 PR（#5967/#5985 未入交接卡）
+- **R93 勘误**："九件无配对候选"结论作废——PR 正文引用窗口（最新 150 open PR）对老号段结构性失明；**权威查重=issue timeline 的 cross-referenced 事件**（对 #5305 用过却没用于候选件）。逐件复查 10 候选+FAQ 三连：**全部有开放竞品**（#6083→#6085、#6095→#6096、#6101→#6106、#6060→#6064、#5997→#6001+#6004、#6056→#6070、#6015→#6016+#6021、#6002→#6003、FAQ→#5990/#6005/#6006/#6007），全部 0-1 红、无"门禁卡死+作者弃疗"接盘窗口
+- **#6077 弃攻**（用户已令攻克，闸门拦下）：竞品 #6078（xixi-box，issue 发布后 **17 分钟**抢投，+154/-9，六子测试+swagger 重生成）唯一红=前端 job McpServerIntegrationSettings.test.ts "Unexpected dependency: @/utils/mcpBaseUrl"=**base 噪音**（PR 零前端改动；#6297 同 job 12-01 绿）——健康竞品+作者日活，硬上=#5728 重演；这是预检闸门第四次救场（R72/R79/R81 后）
+- **失联牌回收**：#5967（A-V1：vault Delete 改 Unscoped 物理删+活行域约束，+43/-5）与 #5985（B-IM2：多库丢库显性化 `meta.search.skipped_targets`，+163/-1）均为 vicfei 11-25 所开、CI 全绿、零评论零评审——**交接卡与登记册双漏记**（11-25→12-02 一周空窗期所开）；两 issue（#5966/#5984）零第三方竞品=**狼群不抢已配对 issue，"issue+PR 同发"模式实证有效**
+- **三 PR 本地 merge-tree 体检**：对当前 upstream/main（975b10c3d）**全部干净可合**——#5591（348 漂移零冲突，#6297 未入 main 故其威胁未兑现）、#5967、#5985；GitHub mergeable=UNKNOWN 系陈旧未重算，无需 rebase
+- R92 菜单剩余未开工项：V2 空用户名/V4 尾随 JSON、IM1/IM5/IM5b/IM4/IM11、VC3（VC1 已被上游修）
+- 待用户决策：①三 PR 礼貌 ping（对外需批，#5591 已 13 天静默）②下一攻击波=R92 剩余菜单 issue+PR 同发（需批）③姊妹 bug 继续挂至 #6297 落地
+
+## 2026-12-02 R95 — "R92 菜单余项"攻击令出清：菜单已被自家夜战波全量执行（8 组 issue+PR，6 合 2 在途）；V2 终审撤销；裁定 sessionlog 为权威在途账本
+- 用户令攻 R92 余项 → 逐锚点核当前 main：V4/VC1/VC3/IM1/IM4/IM5/IM5b/IM11 **全部已修**；溯源 11-26 10:25-10:29 四分钟批量合并的作者=**vicfei 自家夜战波**——11-26 02:23-04:51 CST 连发 8 组 issue+PR（#5966/5967 删除残留、#5972/5973 尾随 JSON、#5974/5975 智能体 ASR 校验、#5976/5977 转写错误分类、#5978/5979 不可能请求、#5980/5981 嗅探+400、#5982/5983 空查询重排、#5984/5985 跳库显性化），每组"用户复现→issue+PR→CI 绿→生产部署（fix8 八合一镜像）→用户复验"闭环（sessionlog 2026-11-26-singapore 全档在案）；lyingbug 批合 6/8，**我方上游累计合并 16→23**
+- **V2 终审撤销（非缺陷）**：username 可选三层证据——前端无必填标记+列表 `item.username || '—'` 渲染、Update 路径 `p.Username != nil` 显式支持清空、消费端 `internal/agent/tools/secure_form.go:220` 空值守卫；"空格→空串"是可选字段正确归一化；夜战窗口当晚同样排除 V2（两次独立判断一致）
+- **#5967/#5985 掉队分析**：同波 6 张被 4 分钟批合，此 2 张被留下至今 7 天零评审零竞争——两件均为设计判断件（软删→硬删语义 / API meta 面扩展），维护者选择性留存=待设计表态，**ping 素材已天然成立**（"同夜同批六张已合，此二张静默 7 天"）
+- **记录事故二连+裁定**：登记册 11-25 后空窗（夜战窗口自称"R93 终章补记"但未落盘，.context 实际 R92 直至今日）先后误导交接卡（漏 #5967/#5985）与本轮攻击令（误判菜单余量）；**裁定：sessionlog 为权威在途账本，交接卡/登记册为派生视图——今后开工前对账在途牌必查 sessionlog 近三日各节点条目**
+- 现值：上游累计合并 23；在途 3 张全绿静默（#5591 13 天、#5967/#5985 各 7 天，均对当前 main merge-tree 干净可合）；姊妹 bug 维持挂起至 #6297 落地
+- 待用户决策：三张在途 PR 是否 ping（#5967/#5985 用同波对比素材，#5591 用评审闭环素材）；当前无其他自明攻击目标
+- 证据档：`.context/v091-feature-test-evidence-20261125.md`

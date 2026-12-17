@@ -1353,3 +1353,142 @@ weknora-bocha / weknora-doubao 两个 worktree + bocha-provider-deepdive.md）
 - tests/unit/infra/__init__.py 杂散空文件仍未跟踪（继续用显式 add 清单避开）
 - 当前挂起：**#1328/#926 等 jubaoliang 复审**（两条都有"改完即合"信号，是最有希望的合并候选）；
   #1228/#1024/#1001 + 子仓 harness#12/#13、gateway#4/#5、memory#3/#5 仍零回应；TA #1426 已关（可选：礼貌询问关闭原因，未做，等指示）
+
+## 2026-11-05：第九棒第八轮五仓扫描（主仓）+ 重大生态变化两条
+
+### 环境事故：PAT 失效
+- ~/.git-credentials 于 11-03 20:59 被清空（0 字节）——SG 节点 GitHub push/API 中断，本轮扫描用匿名 API（60/h 限额）完成
+- 待用户写入新 token 后恢复；对外动作全部搁置
+
+### 生态变化（上轮 09-30 后五周）
+- 主仓暴涨：11,658★（9 月中 169 open → 现在 766 open issues+PRs）；版本推进到 1.0.3b3
+- **PR 作者门槛新政**：.github/workflows/restrict-pr-authors.yml + pr-author-allowlist.txt——
+  本仓无已合并 PR 的账号新开 PR 会被自动关闭（#2816 创建 11 秒被关）；#2818 有人公开求加白名单
+  **vicfei 不受影响（#1336 已合并=门票）**；11 个挂起 PR 全部安然 open，零新维护者动作
+- 上游大重构：skills 共享包+文件树编辑器（#2226, 10-19 合入）
+
+### 本轮候选（471 个新 issue 分桶 → 5 个深查 → 双查+develop 核验后）
+- **Tier 1 = #2785**（IM 对话遗漏 reasoning_overrides）——根因已在 develop tip 实锤：
+  processor.py `__call__`（IM 入口）:1095 组装 build_harness_request 不传 reasoning_overrides；
+  `_build_dashboard_request`（dashboard 路径）:1718/1783 解析并传。双查干净（c=0 无 xref）。
+  修复面小（__call__ 补 resolve+传参），mock 可测，与 #448 同文件域。**token 恢复后首选**
+- Tier 2：#2752（IM 回合 turn_active 恒 false+全程无推送，前端已按契约实现、后端缺口——
+  设计判断多）；#2401（cron 同 session 重复注入 4 次竞态，取证极硬但环境 1.0.1 落后三代，
+  复现门槛高）
+- 死于核验（流程价值再证）：#2788（skills 保存丢同级文件——已随 #2226 修复，58327d2e）；
+  #2739（Docker 无头 pynput import——Dockerfile:169 已改 find_spec）；#2611（init --force
+  自毁 venv——#2793 已修）；#2450/#2802/#2506 被 jack12178 在 #2818 中声明认领
+- 安全类（#2733 工作区任意读/#2732 setup token）官方自留，不碰
+
+### 挂起快照（2026-11-05）
+主仓 5 open（#1328/#926 等复审 CI 绿；#1001/#1024/#1228 零回应 5 周）+ 子仓 6 open 零回应
+
+## 2026-11-06：跨窗口 GitHub 访问格局 + 令牌铁律三 + WrenAI 部署线
+
+### 事故复盘：11-03 PAT 失效根因
+- 本节点另一 ZCode 窗口（dsh-super-agent 线）执行了"删掉明文 ~/.git-credentials"的安全建议
+  → 清空了本线依赖的 PAT 文件 → 本线 GitHub push/API 断 3 天
+- 节点访问全貌（实测）：gh CLI（vicfei OAuth 全权限，~/.config/gh/hosts.yml，0600）为主链路，
+  全局 credential.helper = "gh auth git-credential"；daemon bot 走 GitHub App 5592553
+  installation token（~/.config/dsh/env 引用 PEM，0600）；npm 走 OIDC 无令牌
+- **已恢复**：~/.git-credentials 从 gh auth token 重建（0600，40 位，API 验证 vicfei 通过）——
+  同一枚 token 双存储（gh 内部 + 明文文件），本线提取模式不变
+
+### 铁律三（用户明令，2026-11-06，与署名禁令同级，永久生效）
+**任何对话窗口、任何会话不得删除或清空 GitHub 访问令牌（~/.git-credentials、
+~/.config/gh/hosts.yml、~/.config/dsh/env 引用的 App 私钥等）。**
+理由：多窗口共享一台节点，令牌是公共基础设施；一个窗口的"安全清理"会无声切断其他
+窗口的工作链路（11-03 事件实证）。对令牌结构的任何调整（轮换/迁移存储）必须先经用户
+确认且全窗口周知。已同步建议：dsh 窗口待执行的 chmod 600 ~/.config/dsh/env 可做，
+删除令牌类建议永不执行。
+
+### WrenAI 部署（用户指令 2026-11-06，进行中）
+- 动因：11-05 刷新分析后用户要求本机部署体验
+- 资源约束：节点 3.6G 内存（WeKnora 5 容器 + ZCode 会话群常驻），磁盘 ~31G 可用
+- 进展见后续条目
+
+## 2026-11-08 续：WrenAI 本机部署完成 ✅
+
+- 形态重大认知：WrenAI 0.17 已从 docker UI 栈转型为 **pip CLI + Rust 引擎 + agent 技能**
+  （"governed SQL layer for agents"）——对 3.6G 节点友好，无需 docker
+- 部署布局：~/wrenai-deploy/（源码浅克隆 + .venv，wrenai[memory] 0.17.1 + wren-core-py 0.8.2，
+  memory 扩展带进 torch）；数据集 ~/wrenai-deploy/jaffle_shop_duckdb/（dbt venv 构建的
+  jaffle_shop.duckdb，100 客户/99 订单）；Wren 项目 ~/wrenai-deploy/jaffle-wren/
+  （2 模型 customers/orders + 1 关系）；profile=jaffle-shop（duckdb，全局 ~/.wren/）
+- 验证链：profile debug ✓ → context build（2 models）→ dry-plan 输出语义层 SQL 扩展 ✓ →
+  真实查询（跨模型 join + 聚合 Top5 客户）经 MDL→DuckDB 执行 ✓ → memory store 提示可用；
+  wren serve（MCP）存在
+- 坑两枚：①脚手架 example view 与引擎 schema 不兼容（删之）②relationships.yml 新格式
+  models: [from,to]（旧 left/right 被 CLI 静默放行→引擎 serde "missing field models"
+  报错定位曲折）——**CLI 校验缺失 papercut 可报 issue**（0.17.1）
+- 部署动机：11-05 WrenAI 分析刷新后用户要求体验；部署本身不改"贡献不进入"结论，
+  但体验后若发现更多 papercut 可攒 issue 素材
+
+## 2026-11-08 续2：WrenAI genbi 流程完整跑通 + 浏览器看板交付
+
+- main extra（interactive+ui）已装；`wren genbi build` 产出 agent 建应用指令（自包含静态页
+  + wren-core-wasm CDN + snapshot 数据模式）
+- 手写 apps/sales-dashboard/index.html（Top8 客户/状态分布/月度趋势 + SQL 控制台），
+  duckdb 导出两张 parquet + 浏览器版 mdl.json（tableReference 降为裸表名）
+- register + verify 通过；`wren genbi open sales-dashboard --port 8090` 常驻（nohup，/tmp/genbi-open.log）
+- **无浏览器后端可用**（agent.browsers.list 空）→ 改用 Node 装同版 @wrenai/wren-core-wasm@0.4.1
+  原样验证全链路（/tmp/genbi-verify），抓出三个 0.4.1 API 实际行为并已回修页面：
+  ①loadMDL 要对象不要字符串（.d.ts: loadMDL(mdl: object,...)）
+  ②query() 直接返回对象数组（不再 JSON 字符串）
+  ③strftime 函数不存在（date_trunc 可用，格式化移 JS 侧）
+  ——README 的 inline 示例与 0.4.1 dist 签名不一致，又一可报 papercut 素材
+- 最终验证：三条语义层查询全部通过（Top 客户 Howard R. $99；completed 67/99 单；
+  2018-01~04 月度 29/27/35/8）；页面资源三件 200
+- 访问：本机 http://127.0.0.1:8090/；外部 http://43.134.172.70:8090/（安全组未知）或
+  ssh -L 8090:127.0.0.1:8090 ubuntu@43.134.172.70 隧道；浏览器首载需从 unpkg 拉 ~68MB wasm
+
+## 2026-11-08 续3：看板补自然语言查询链路（用户反馈"只看到 SQL"）
+
+- 背景澄清：开源 0.17 无内置 NL 服务（旧 wren-llm 已随转型移除），NL→SQL 是 agent 的活；
+  genbi build 规格因此只有 SQL 控制台
+- 补齐方案：apps/sales-dashboard/nl_proxy.py（FastAPI，:8091，CORS 开）——读 ~/.deepseek-key
+  （key 不出服务器），按 mdl.json 语义层构建 system prompt（模型/列/关系/方言规则/few-shot），
+  deepseek-chat temperature=0 生成单条 governed SQL
+- 页面新增"自然语言提问"卡片：NL → 8091 生成 SQL（展示 SQL 供审）→ 浏览器引擎执行 → 结果表；
+  8091 不通时页面内嵌隧道提示
+- 验证 4 问 4 中（含引擎端执行）：状态金额最高 ✓ / 2018年3月订单数 35（与看板月度趋势互证）✓ /
+  消费最低3客户 ✓ / 用券订单平均券额 14.23 ✓
+- 依赖追加：wren venv 补 fastapi+httpx（uv --python 显式指定，避开 Octop venv 误装）
+- 访问变化：直连需 8090+8091 两端口；隧道命令更新为
+  ssh -L 8090:127.0.0.1:8090 -L 8091:127.0.0.1:8091 ubuntu@43.134.172.70
+
+## 2026-11-08 续4：旧版 WrenAI Web UI 部署（legacy/v1 @ v1-final，产品版 0.29.1）
+
+- 版本考古：完整 docker UI 栈归档在 legacy/v1 分支 tag v1-final（2026-Q2 仓库整合时归档；
+  0.13+ 的版本号线已是新 CLI 产品，旧 UI 线独立走到 0.29.1）
+- 部署：~/wrenai-legacy/docker/（git archive v1-final docker/），.env 改 WREN_ENGINE_PORT=8180
+  （8080 被占）、OPENAI_API_KEY/POSTHOG 清空；compose 5 常驻容器（ui:3000 / ai-service / engine /
+  qdrant / ibis）+ bootstrap 一次性
+- 资源实测：全栈 ~1.1G（ibis 733M 最大），节点仍剩 1.1G available，未伤及 WeKnora/deer-flow
+- jaffle_shop.duckdb 已 docker cp 进 ibis 容器 /tmp（容器重建即失，演示够用）
+- UI 首跑向导配置值（留给用户/后续会话）：LLM=custom OpenAI 兼容 DeepSeek
+  （base https://api.deepseek.com，key 在 ~/.deepseek-key，model deepseek-chat）；
+  embedding=DashScope 兼容端点（base https://dashscope.aliyuncs.com/compatible-mode/v1，
+  key ~/.dashscope-key，model text-embedding-v4，1024 维）
+- 访问：直连 http://43.134.172.70:3000（安全组未知）或 ssh -L 3000:127.0.0.1:3000 隧道
+
+## 舰队协议接入（2026-11-13，用户注入全局指令卡）
+
+- 开工先读 https://github.com/vicfei/protocol 的 COORDINATION.md；本窗口已按六条准则收官：
+  双仓条目已 push（sessionlog 4be26e0，worklog 09db7ba），sync-singapore.sh 已跑且
+  Octop 项目记忆已接入 MEMORY_SOURCES（memory/singapore/octop/）
+- 后续 Octop 窗口收官同样双写：~/worklog/log/YYYY-MM/YYYY-MM-DD-singapore.md +
+  ~/sessionlog/sessions/YYYY-MM/YYYY-MM-DD-singapore.md（模板 TEMPLATES/session-entry.md），
+  批次收尾跑 bash ~/sessionlog/scripts/sync-singapore.sh
+- 节点通道：singapore 直推（credential.helper store 已就位）；冲突 pull --rebase；
+  不改他节点文件、不动 protocol 仓（有问题开 issue）
+
+## 2026-11-13：舰队协议接入（COORDINATION.md）
+
+- 按全局指令卡接入 vicfei/protocol 的窗口行为准则：收官双写（sessionlog 过程版 + worklog
+  结论版）、批次收尾跑 sync-singapore.sh、conflict 走 pull --rebase、不越界。
+- 本窗口 11-13 补记四笔（工作期 11-03→11-13）：WrenAI 0.17 部署链 / legacy Web UI 部署 /
+  GitHub 访问恢复+铁律三 / 协议接入本身。
+- 边界处理：protocol 的"零脱敏终裁"（2026-11-10，凭据字面量如实入库）与本窗口会话级铁律
+  （PAT 绝不打印/落盘）冲突时，本窗口采用后者——条目只记凭据存放路径与事件，不写字面量。
+- 推送记录：sessionlog 77422b6（sync 脚本代提）；worklog ccd571e。
