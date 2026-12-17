@@ -1,6 +1,6 @@
 # 发布到 PyPI(trusted publishing/OIDC,零密钥):打 v* tag 触发。
 # 前提:PyPI Publishing 页已配置 pending publisher(owner=vicfei,
-# repo=deepseek-bot, workflow=release.yml, environment 留空)。
+# repo=rsi-harness, workflow=release.yml, environment 留空)。
 name: release
 
 on:
